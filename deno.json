@@ -1,0 +1,24 @@
+{
+  "tasks": {
+    "dev:up": {
+      "description": "Start the minimal local Supabase stack (db, kong, edge runtime, studio, logs); env comes from supabase/functions/.env",
+      "command": "npx supabase start -x gotrue,realtime,storage-api,imgproxy,mailpit,postgrest,supavisor"
+    },
+    "dev:down": {
+      "description": "Stop only the local stack, keep data volumes (dev:start uses this one to restart the stack without losing the tunnel)",
+      "command": "npx supabase stop"
+    },
+    "reset": {
+      "description": "Stop the local stack and delete all data volumes",
+      "command": "npx supabase stop --no-backup"
+    },
+    "dev:tunnel": {
+      "description": "Open a public Cloudflare quick tunnel to the local API in the foreground (dev:start runs this one in the background)",
+      "command": "cloudflared tunnel --url http://127.0.0.1:54321"
+    },
+    "dev:webhook": {
+      "description": "Register the tunnel address as the Telegram webhook (set-webhook function)",
+      "command": "curl -s http://127.0.0.1:54321/functions/v1/set-webhook"
+    }
+  }
+}

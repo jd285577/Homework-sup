@@ -1,0 +1,39 @@
+@startuml DeploymentLocal
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Deployment.puml
+
+Deployment_Node(local, "Локальный компьютер", "Windows/Linux/macOS") {
+  Deployment_Node(denoRuntime, "Deno Runtime", "Deno (Edge Runtime эмуляция)") {
+    Container(telegramWebhookFn, "telegram-webhook function", "supabase/functions/telegram-webhook/index.ts", "Эмулируется локально через 'supabase start'")
+    Container(setWebhookFn, "set-webhook function", "supabase/functions/set-webhook/index.ts", "Регистрирует webhook URL и инициализирует команды при запуске")
+    Container(healthFn, "health function", "supabase/functions/health/index.ts", "Healthcheck endpoint для локального тестирования")
+  }
+
+  Deployment_Node(localEnv, "Локальные переменные окружения", ".env.local или supabase/.env.local", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL")
+
+  Deployment_Node(tunnelClient, "Cloudflare Tunnel (опционально)", "cloudflared CLI") {
+    Container(tunnel, "Quick Tunnel", "HTTPS tunnel для локальной разработки", "Публикует webhook на localhost")
+  }
+}
+
+Deployment_Node(cloudflareCloud, "Cloudflare Cloud", "External service (опционально)") {
+  Container(publicEndpoint, "Публичный HTTPS endpoint", "HTTPS", "Принимает POST-запросы Telegram в локальной разработке")
+}
+
+System_Ext(telegram, "Telegram Bot API", "Облачный сервис Telegram")
+System_Ext(frankfurter, "Frankfurter API", "Облачный сервис курсов валют")
+System_Ext(weatherapi, "WeatherAPI.com", "Облачный сервис погоды")
+System_Ext(jokeapi, "JokeAPI", "Облачный сервис шуток")
+System_Ext(dogceo, "Dog CEO API", "Облачный сервис фото собак")
+
+Rel(telegram, publicEndpoint, "POST /telegram/webhook с update (для локальной разработки с tunnel)", "HTTPS")
+Rel(publicEndpoint, tunnel, "Маршрутизирует webhook-трафик через tunnel", "HTTPS tunnel")
+Rel(tunnel, denoRuntime, "Проксирует запрос на локальный Deno runtime", "HTTP :54321")
+Rel(localEnv, denoRuntime, "Предоставляет Deno.env переменные")
+Rel(denoRuntime, telegram, "sendMessage, sendPhoto и setWebhook", "HTTPS JSON")
+Rel(denoRuntime, frankfurter, "Запрашивает курсы для /convert", "HTTPS JSON")
+Rel(denoRuntime, weatherapi, "Запрашивает погоду для /weather", "HTTPS JSON")
+Rel(denoRuntime, jokeapi, "Запрашивает шутки для /joke", "HTTPS JSON")
+Rel(denoRuntime, dogceo, "Запрашивает фото для /dog", "HTTPS JSON")
+
+@enduml

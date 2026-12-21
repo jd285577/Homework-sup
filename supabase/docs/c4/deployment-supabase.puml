@@ -1,0 +1,31 @@
+@startuml DeploymentSupabase
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Deployment.puml
+
+Deployment_Node(supabaseCloud, "Supabase Cloud", "Cloud platform") {
+  Deployment_Node(edgeFunctions, "Edge Functions Runtime", "Deno (Edge Runtime)") {
+    Container(telegramWebhookFn, "telegram-webhook function", "supabase/functions/telegram-webhook/index.ts", "Принимает Telegram webhook и выполняет все сценарии бота")
+    Container(setWebhookFn, "set-webhook function", "supabase/functions/set-webhook/index.ts", "Регистрирует webhook URL при развёртывании")
+  }
+
+  Container(supabaseSecrets, "Supabase Secrets", "Environment configuration", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY и WEBHOOK_URL")
+  Container(supabaseDb, "Supabase PostgreSQL", "Database (optional)", "Может использоваться для логирования и хранения данных")
+}
+
+System_Ext(telegram, "Telegram Bot API", "Облачный сервис Telegram")
+System_Ext(frankfurter, "Frankfurter API", "Облачный сервис курсов валют")
+System_Ext(weatherapi, "WeatherAPI.com", "Облачный сервис погоды")
+System_Ext(jokeapi, "JokeAPI", "Облачный сервис шуток")
+System_Ext(dogceo, "Dog CEO API", "Облачный сервис фото собак")
+
+Rel(telegram, supabaseCloud, "POST /functions/v1/telegram-webhook с update", "HTTPS")
+Rel(supabaseCloud, telegramWebhookFn, "Запускает Edge Function с request", "HTTP")
+Rel(supabaseSecrets, edgeFunctions, "Предоставляет Deno.env secrets")
+Rel(telegramWebhookFn, telegram, "sendMessage, sendPhoto и setWebhook", "HTTPS JSON")
+Rel(telegramWebhookFn, frankfurter, "Запрашивает курсы для /convert", "HTTPS JSON")
+Rel(telegramWebhookFn, weatherapi, "Запрашивает погоду для /weather", "HTTPS JSON")
+Rel(telegramWebhookFn, jokeapi, "Запрашивает шутки для /joke", "HTTPS JSON")
+Rel(telegramWebhookFn, dogceo, "Запрашивает фото для /dog", "HTTPS JSON")
+Rel(setWebhookFn, telegram, "Регистрирует webhook URL при развёртывании", "HTTPS JSON")
+
+@enduml
