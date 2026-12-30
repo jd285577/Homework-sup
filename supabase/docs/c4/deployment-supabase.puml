@@ -8,8 +8,8 @@ Deployment_Node(supabaseCloud, "Supabase Cloud", "Cloud platform") {
     Container(setWebhookFn, "set-webhook function", "supabase/functions/set-webhook/index.ts", "Регистрирует webhook URL при развёртывании")
   }
 
-  Container(supabaseSecrets, "Supabase Secrets", "Environment configuration", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY и WEBHOOK_URL")
-  Container(supabaseDb, "Supabase PostgreSQL", "Database (optional)", "Может использоваться для логирования и хранения данных")
+  Container(supabaseSecrets, "Supabase Secrets", "Environment configuration", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+  Container(supabaseDb, "Supabase PostgreSQL", "Database", "Таблицы messages и clients; миграции в supabase/migrations")
 }
 
 System_Ext(telegram, "Telegram Bot API", "Облачный сервис Telegram")
@@ -27,5 +27,6 @@ Rel(telegramWebhookFn, weatherapi, "Запрашивает погоду для /
 Rel(telegramWebhookFn, jokeapi, "Запрашивает шутки для /joke", "HTTPS JSON")
 Rel(telegramWebhookFn, dogceo, "Запрашивает фото для /dog", "HTTPS JSON")
 Rel(setWebhookFn, telegram, "Регистрирует webhook URL при развёртывании", "HTTPS JSON")
+Rel(edgeFunctions, supabaseDb, "Запись сообщений в таблицу messages", "TCP")
 
 @enduml

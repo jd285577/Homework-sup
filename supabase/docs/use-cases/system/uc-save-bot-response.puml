@@ -1,0 +1,31 @@
+@startuml UC_SaveBotResponse
+title Системный сценарий — Запоминание ответа бота
+
+participant "Система" as system
+participant "Telegram" as telegram
+
+== Отправка ответа ==
+system -> telegram : Отправляет текстовый ответ или фото
+activate telegram
+
+alt Ответ доставлен
+    telegram --> system : Принято
+    system -> system : Запоминает ответ в журнале переписки
+    note right of system
+        Текстовый ответ запоминается как есть.
+        Фото запоминается текстом "[фото] <адрес картинки>".
+        Ответ связан с сообщением пользователя,
+        на которое бот ответил.
+    end note
+else Ответ не удалось отправить
+    telegram --> system : Отказ
+    system -> system : Ответ не запоминает
+end
+deactivate telegram
+
+note over system
+    Ответ запоминается, только если
+    было запомнено сообщение пользователя.
+end note
+
+@enduml

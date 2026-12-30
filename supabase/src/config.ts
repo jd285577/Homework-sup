@@ -3,6 +3,8 @@ interface Config {
   telegramWebhookSecret: string | undefined;
   weatherApiKey: string | undefined;
   webhookUrl: string | undefined;
+  supabaseUrl: string | undefined;
+  supabaseAnonKey: string | undefined;
 }
 
 export const config: Config = {
@@ -10,6 +12,8 @@ export const config: Config = {
   telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET?.trim(),
   weatherApiKey: process.env.WEATHER_API_KEY?.trim(),
   webhookUrl: process.env.WEBHOOK_URL?.trim(),
+  supabaseUrl: process.env.SUPABASE_URL?.trim(),
+  supabaseAnonKey: process.env.SUPABASE_ANON_KEY?.trim(),
 };
 
 const missingProperties = Object.entries(config)

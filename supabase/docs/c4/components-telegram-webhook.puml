@@ -1,0 +1,41 @@
+@startuml components-telegram-webhook
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Component.puml
+
+System_Boundary(project, "Telegram Utility Bot") {
+  Container_Boundary(presentationBoundary, "Presentation") {
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Игнорирует update без непустого message.text, вычисляет sentAt из message.date")
+    Component(commandParser, "parseTelegramCommand", "Function", "Нормализует команду, регистр и суффикс @botName")
+  }
+
+  Container_Boundary(applicationBoundary, "Application") {
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее, останавливается на дубле, маршрутизирует команду")
+    Component(saveIncomingUseCase, "saveIncomingMessageUseCase", "Use Case", "Регистрирует клиента и сохраняет сообщение")
+    Component(startUseCase, "startBotUseCase", "Use Case", "/start")
+    Component(convertUseCase, "convertCurrencyUseCase", "Use Case", "/convert")
+    Component(weatherUseCase, "checkWeatherUseCase", "Use Case", "/weather")
+    Component(jokeUseCase, "getJokeUseCase", "Use Case", "/joke")
+    Component(dogUseCase, "getDogUseCase", "Use Case", "/dog")
+    Component(defaultUseCase, "requestHelpUseCase", "Use Case", "help и неизвестные команды")
+  }
+}
+
+Rel(webhookHandler, commandParser, "Передаёт message.text")
+Rel(webhookHandler, webhookCoordinator, "chatId, telegramMessageId, sentAt, command (по умолчанию help), args, профиль, messageText")
+Rel(webhookCoordinator, saveIncomingUseCase, "Если текст непустой; результат {duplicate}")
+Rel(webhookCoordinator, startUseCase, "start")
+Rel(webhookCoordinator, convertUseCase, "convert")
+Rel(webhookCoordinator, weatherUseCase, "weather")
+Rel(webhookCoordinator, jokeUseCase, "joke")
+Rel(webhookCoordinator, dogUseCase, "dog")
+Rel(webhookCoordinator, defaultUseCase, "help или неизвестная команда")
+
+note right of webhookCoordinator
+  Решения о логировании принимает Application:
+  - duplicate=true: логируется info и обработка завершается без ответа;
+  - ошибка сохранения: логируется error, обработка продолжается,
+    parentTelegramMessageId не передаётся, ответ бота не сохраняется;
+  - успех: parentTelegramMessageId = telegramMessageId передаётся use cases.
+end note
+
+@enduml

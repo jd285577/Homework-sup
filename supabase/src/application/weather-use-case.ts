@@ -1,57 +1,52 @@
-import { telegramApiBotClient } from "../adapters/telegram-api-bot-clients.ts";
 import { weatherApiClient } from "../adapters/weather-api-client.ts";
 import { weatherPresenter } from "../presentation/weather-presenter.ts";
+import { sendAndLogMessage } from "./send-and-log-message.ts";
 
 interface CheckWeatherParams {
   chatId: number;
+  parentTelegramMessageId?: number;
   city?: string;
 }
 
 export const checkWeatherUseCase = {
-  execute: async ({ chatId, city }: CheckWeatherParams) => {
+  execute: async ({ chatId, parentTelegramMessageId, city }: CheckWeatherParams) => {
     const normalizedCity = typeof city === "string" ? city.trim() : "";
 
     if (!normalizedCity) {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: weatherPresenter.invalidWeatherRequest(),
-      });
+      const text = weatherPresenter.invalidWeatherRequest();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    let result;
+    let apiResult;
     try {
-      result = await weatherApiClient.getWeather(normalizedCity);
+      apiResult = await weatherApiClient.getWeather(normalizedCity);
     } catch {
-      result = { type: "unavailable" as const };
+      apiResult = { type: "unavailable" as const };
     }
 
-    if (result.type === "city_not_found") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: weatherPresenter.weatherCityNotFound({ city: normalizedCity }),
-      });
+    if (apiResult.type === "city_not_found") {
+      const text = weatherPresenter.weatherCityNotFound({ city: normalizedCity });
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    if (result.type === "invalid_response") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: weatherPresenter.weatherInvalidResponse(),
-      });
+    if (apiResult.type === "invalid_response") {
+      const text = weatherPresenter.weatherInvalidResponse();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    if (result.type !== "success") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: weatherPresenter.weatherUnavailable(),
-      });
+    if (apiResult.type !== "success") {
+      const text = weatherPresenter.weatherUnavailable();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    return telegramApiBotClient.sendMessage({
-      chatId,
-      text: weatherPresenter.weatherSuccess({
-        location: result.data!.location,
-        current: result.data!.current,
-      }),
+    const responseText = weatherPresenter.weatherSuccess({
+      location: apiResult.data!.location,
+      current: apiResult.data!.current,
     });
+    await sendAndLogMessage(chatId, responseText, parentTelegramMessageId);
   },
 };

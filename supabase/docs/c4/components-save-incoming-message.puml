@@ -1,0 +1,38 @@
+@startuml components-save-incoming-message
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Component.puml
+
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и clients")
+
+System_Boundary(project, "Telegram Utility Bot") {
+  Container_Boundary(applicationBoundary, "Application") {
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Вызывает сохранение входящего и обрабатывает результат")
+    Component(saveIncomingUseCase, "saveIncomingMessageUseCase", "Use Case", "Регистрирует клиента, сохраняет сообщение role=user с created_at=sentAt")
+  }
+
+  Container_Boundary(adapterBoundary, "Adapters") {
+    Component(clientsAdapter, "clientsDbAdapter", "Outbound Adapter", "ensureClientExists: upsert по chat_id")
+    Component(messagesAdapter, "messagesDbAdapter", "Outbound Adapter", "saveMessage: INSERT; код 23505 возвращает {duplicate: true}, остальные ошибки пробрасывает")
+    Component(dbClient, "supabaseClient", "supabase-js", "Типизированный клиент PostgreSQL")
+  }
+
+  Container_Boundary(configBoundary, "Конфигурация") {
+    Component(envConfig, "config.ts", "Deno.env", "SUPABASE_URL и SUPABASE_ANON_KEY")
+  }
+}
+
+Rel(webhookCoordinator, saveIncomingUseCase, "execute({ chatId, text, telegramMessageId, sentAt, профиль })")
+Rel(saveIncomingUseCase, clientsAdapter, "1. ensureClientExists (first_name, last_name, username, last_message_at)")
+Rel(saveIncomingUseCase, messagesAdapter, "2. saveMessage (telegram_message_id заполнен, parent_telegram_message_id=null)")
+Rel(clientsAdapter, dbClient, "upsert")
+Rel(messagesAdapter, dbClient, "insert")
+Rel(dbClient, supabaseDb, "UPSERT clients / INSERT messages", "HTTPS PostgREST")
+Rel(dbClient, envConfig, "Читает SUPABASE_URL и SUPABASE_ANON_KEY")
+
+note right of messagesAdapter
+  Уникальность: UNIQUE (chat_id, telegram_message_id).
+  Повторная доставка того же сообщения даёт duplicate=true,
+  запись в журнале остаётся одна.
+end note
+
+@enduml

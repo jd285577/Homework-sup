@@ -1,0 +1,38 @@
+@startuml components-save-bot-response
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Component.puml
+
+System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблица messages")
+
+System_Boundary(project, "Telegram Utility Bot") {
+  Container_Boundary(applicationBoundary, "Application") {
+    Component(convertUseCase, "convertCurrencyUseCase", "Use Case", "Пример текстового сценария; start, weather, joke и help работают так же")
+    Component(dogUseCase, "getDogUseCase", "Use Case", "Отправляет фото и сохраняет [фото] <адрес>")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет текст, при ok=true и наличии parentTelegramMessageId сохраняет ответ")
+    Component(saveBotResponseUseCase, "saveBotResponseUseCase", "Use Case", "Сохраняет ответ role=assistant, telegram_message_id=null")
+  }
+
+  Container_Boundary(adapterBoundary, "Adapters") {
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendMessage, sendPhoto")
+    Component(messagesAdapter, "messagesDbAdapter", "Outbound Adapter", "saveMessage: INSERT в messages")
+  }
+}
+
+Rel(convertUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(sendLog, apiClient, "sendMessage")
+Rel(dogUseCase, apiClient, "sendPhoto")
+Rel(apiClient, telegram, "POST /sendMessage, /sendPhoto", "HTTPS JSON")
+Rel(sendLog, saveBotResponseUseCase, "Только при ok=true; ошибка сохранения логируется и не пробрасывается")
+Rel(dogUseCase, saveBotResponseUseCase, "text='[фото] <адрес>' только после успешной отправки; ошибка логируется")
+Rel(saveBotResponseUseCase, messagesAdapter, "saveMessage({ chat_id, text, role, parent_telegram_message_id, created_at })")
+Rel(messagesAdapter, supabaseDb, "INSERT INTO messages", "supabase-js")
+
+note right of saveBotResponseUseCase
+  Ответ сохраняется, только если доставлен в Telegram
+  и сохранено входящее сообщение (есть parentTelegramMessageId).
+  Составной внешний ключ (chat_id, parent_telegram_message_id)
+  привязывает ответ к сообщению пользователя в том же чате.
+end note
+
+@enduml

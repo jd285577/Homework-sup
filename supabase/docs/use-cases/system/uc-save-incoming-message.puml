@@ -1,0 +1,29 @@
+@startuml UC_SaveIncomingMessage
+title Системный сценарий — Запоминание сообщения пользователя
+
+participant "Telegram" as telegram
+participant "Система" as system
+
+== Получено текстовое сообщение ==
+telegram -> system : Новое сообщение пользователя с текстом
+activate system
+
+system -> system : Запоминает сообщение до ответа на него
+note right of system
+    Запоминается: диалог, имя пользователя
+    (фамилия и username, если есть), текст команды
+    или обычный текст и время отправки.
+    Время берётся из момента отправки пользователем,
+    а не из момента обработки ботом.
+end note
+
+system -> system : Отвечает на сообщение
+deactivate system
+
+== Сообщение без текста ==
+telegram -> system : Фото, стикер, голосовое или изменение сообщения
+activate system
+system -> system : Игнорирует, ничего не запоминает
+deactivate system
+
+@enduml

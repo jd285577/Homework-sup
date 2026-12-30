@@ -1,9 +1,10 @@
-import { telegramApiBotClient } from "../adapters/telegram-api-bot-clients.ts";
 import { frankfurterApiClient } from "../adapters/frankfurter-api-client.ts";
 import { convertCurrencyPresenter } from "../presentation/convert-currency-presenter.ts";
+import { sendAndLogMessage } from "./send-and-log-message.ts";
 
 interface ConvertCurrencyParams {
   chatId: number;
+  parentTelegramMessageId?: number;
   amountText?: string;
   base?: string;
   quote?: string;
@@ -11,7 +12,7 @@ interface ConvertCurrencyParams {
 }
 
 export const convertCurrencyUseCase = {
-  execute: async ({ chatId, amountText, base, quote, parameterCount }: ConvertCurrencyParams) => {
+  execute: async ({ chatId, parentTelegramMessageId, amountText, base, quote, parameterCount }: ConvertCurrencyParams) => {
     const normalizedBase = typeof base === "string" ? base.toUpperCase() : undefined;
     const normalizedQuote = typeof quote === "string" ? quote.toUpperCase() : undefined;
 
@@ -21,18 +22,16 @@ export const convertCurrencyUseCase = {
       !/^[A-Z]{3}$/.test(normalizedBase || "") ||
       !/^[A-Z]{3}$/.test(normalizedQuote || "")
     ) {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: convertCurrencyPresenter.invalidRequest(),
-      });
+      const text = convertCurrencyPresenter.invalidRequest();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
     const amount = Number(amountText!.replace(",", "."));
     if (!Number.isFinite(amount) || amount <= 0) {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: convertCurrencyPresenter.invalidRequest(),
-      });
+      const text = convertCurrencyPresenter.invalidRequest();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
     let rateResult;
@@ -47,38 +46,34 @@ export const convertCurrencyUseCase = {
     }
 
     if (rateResult.type === "unknown_currency") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: convertCurrencyPresenter.unknownCurrency({
-          currency: (rateResult as any).unknownCurrency || normalizedQuote,
-        }),
+      const text = convertCurrencyPresenter.unknownCurrency({
+        currency: ((rateResult as { unknownCurrency?: string }).unknownCurrency || normalizedQuote)!,
       });
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
     if (rateResult.type === "invalid_response") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: convertCurrencyPresenter.currencyInvalidResponse(),
-      });
+      const text = convertCurrencyPresenter.currencyInvalidResponse();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
     if (rateResult.type !== "success") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: convertCurrencyPresenter.currencyUnavailable(),
-      });
+      const text = convertCurrencyPresenter.currencyUnavailable();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    return telegramApiBotClient.sendMessage({
-      chatId,
-      text: convertCurrencyPresenter.converted({
-        amount,
-        base: normalizedBase!,
-        quote: normalizedQuote!,
-        converted: amount * (rateResult.rate || 1),
-        date: rateResult.date || "",
-        rate: rateResult.rate || 1,
-      }),
+    const responseText = convertCurrencyPresenter.converted({
+      amount,
+      base: normalizedBase!,
+      quote: normalizedQuote!,
+      converted: amount * (rateResult.rate || 1),
+      date: rateResult.date || "",
+      rate: rateResult.rate || 1,
     });
+    
+    await sendAndLogMessage(chatId, responseText, parentTelegramMessageId);    
   },
 };

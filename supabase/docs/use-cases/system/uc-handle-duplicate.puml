@@ -1,0 +1,27 @@
+@startuml UC_HandleDuplicate
+title Системный сценарий — Повторная доставка того же сообщения
+
+participant "Telegram" as telegram
+participant "Система" as system
+
+== Первая доставка ==
+telegram -> system : Сообщение пользователя
+activate system
+system -> system : Запоминает сообщение и отвечает пользователю
+deactivate system
+
+== Повторная доставка ==
+telegram -> system : То же самое сообщение ещё раз
+activate system
+system -> system : Узнаёт сообщение, которое уже запомнено
+system -> telegram : Подтверждает приём
+deactivate system
+
+note right of system
+    Повтор не считается ошибкой.
+    В журнале остаётся одно сообщение,
+    пользователь не получает второй ответ.
+    Повтор отмечается как информационное событие.
+end note
+
+@enduml

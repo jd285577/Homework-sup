@@ -6,35 +6,33 @@ System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
 System_Ext(frankfurter, "Frankfurter API", "Внешний сервис курсов")
 
 System_Boundary(project, "Telegram Utility Bot") {
-  Container_Boundary(functionBoundary, "Edge Function telegram-webhook") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Обрабатывает команду /convert")
-    Component(commandParser, "parseTelegramCommand", "Function", "Разбирает amount, base и quote")
-  }
-
   Container_Boundary(presentationBoundary, "Presentation") {
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Разбирает /convert и вызывает telegramWebhookUseCase")
     Component(convertPresenter, "convertCurrencyPresenter", "Presenter", "Формирует success и error-ответы конвертации")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение, передаёт amountText, base, quote, parameterCount")
     Component(convertUseCase, "convertCurrencyUseCase", "Use Case", "Валидирует параметры, получает курс и выбирает результат")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет ответ и сохраняет его")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
-    Component(apiClient, "telegramApiBotClient", "Fetch-клиент", "Отправляет ответ методом sendMessage")
-    Component(currencyClient, "frankfurterApiClient", "Fetch-клиент", "Получает и валидирует курс валют")
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "Отправляет ответ методом sendMessage")
+    Component(currencyClient, "frankfurterApiClient", "Outbound Adapter", "Получает и валидирует курс валют")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и TELEGRAM_WEBHOOK_SECRET")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN")
   }
 }
 
-Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, convertUseCase, "Передаёт chatId, amountText, base, quote, parameterCount")
-Rel(convertUseCase, convertPresenter, "Вызывает invalidRequest, unknownCurrency или converted")
+Rel(webhookHandler, webhookCoordinator, "command=convert, args")
+Rel(webhookCoordinator, convertUseCase, "chatId, parentTelegramMessageId, amountText, base, quote, parameterCount")
+Rel(convertUseCase, convertPresenter, "invalidRequest, unknownCurrency, currencyUnavailable, currencyInvalidResponse или converted")
 Rel(convertUseCase, currencyClient, "getRate для разных валют; base=quote обрабатывается локально")
-Rel(convertUseCase, apiClient, "sendMessage с текстом результата")
-Rel(webhookHandler, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(convertUseCase, sendLog, "Текст результата")
+Rel(sendLog, apiClient, "sendMessage")
 Rel(apiClient, telegram, "POST /sendMessage", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
 Rel(currencyClient, frankfurter, "GET /v2/rate/{base}/{quote}", "HTTPS JSON")

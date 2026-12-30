@@ -6,35 +6,33 @@ System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
 System_Ext(weatherapi, "WeatherAPI.com", "Внешний сервис погоды")
 
 System_Boundary(project, "Telegram Utility Bot") {
-  Container_Boundary(functionBoundary, "Edge Function telegram-webhook") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Обрабатывает команду /weather")
-    Component(commandParser, "parseTelegramCommand", "Function", "Объединяет параметры в название города")
-  }
-
   Container_Boundary(presentationBoundary, "Presentation") {
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Разбирает /weather и вызывает telegramWebhookUseCase")
     Component(weatherPresenter, "weatherPresenter", "Presenter", "Формирует погодный success или error-ответ")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение, объединяет args в название города")
     Component(weatherUseCase, "checkWeatherUseCase", "Use Case", "Проверяет город, получает погоду и выбирает результат")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет ответ и сохраняет его")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
-    Component(apiClient, "telegramApiBotClient", "Fetch-клиент", "Отправляет ответ методом sendMessage")
-    Component(weatherClient, "weatherApiClient", "Fetch-клиент", "Получает и валидирует данные WeatherAPI")
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "Отправляет ответ методом sendMessage")
+    Component(weatherClient, "weatherApiClient", "Outbound Adapter", "Получает и валидирует данные WeatherAPI")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET и WEATHER_API_KEY")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и WEATHER_API_KEY")
   }
 }
 
-Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, weatherUseCase, "Передаёт chatId и city")
-Rel(weatherUseCase, weatherPresenter, "Вызывает weatherSuccess или weather error-метод")
+Rel(webhookHandler, webhookCoordinator, "command=weather, args")
+Rel(webhookCoordinator, weatherUseCase, "chatId, parentTelegramMessageId, city")
+Rel(weatherUseCase, weatherPresenter, "weatherSuccess или weather error-метод")
 Rel(weatherUseCase, weatherClient, "getWeather(city)")
-Rel(weatherUseCase, apiClient, "sendMessage с текстом результата")
-Rel(webhookHandler, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(weatherUseCase, sendLog, "Текст результата")
+Rel(sendLog, apiClient, "sendMessage")
 Rel(apiClient, telegram, "POST /sendMessage", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
 Rel(weatherClient, weatherapi, "GET /v1/current.json", "HTTPS JSON")

@@ -1,52 +1,48 @@
-import { telegramApiBotClient } from "../adapters/telegram-api-bot-clients.ts";
 import { jokeApiClient } from "../adapters/joke-api-client.ts";
 import { jokePresenter } from "../presentation/joke-presenter.ts";
+import { sendAndLogMessage } from "./send-and-log-message.ts";
 
 interface GetJokeParams {
   chatId: number;
+  parentTelegramMessageId?: number;
   category?: string;
   parameterCount: number;
 }
 
 export const getJokeUseCase = {
-  execute: async ({ chatId, category, parameterCount }: GetJokeParams) => {
+  execute: async ({ chatId, parentTelegramMessageId, category, parameterCount }: GetJokeParams) => {
     if (parameterCount > 1) {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: jokePresenter.invalidJokeRequest(),
-      });
+      const text = jokePresenter.invalidJokeRequest();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
     const normalizedCategory = typeof category === "string" && category.trim()
       ? category.trim().toLowerCase()
       : undefined;
 
-    let result;
+    let apiResult;
     try {
-      result = await jokeApiClient.getJoke(normalizedCategory);
+      apiResult = await jokeApiClient.getJoke(normalizedCategory);
     } catch {
-      result = { type: "unavailable" as const };
+      apiResult = { type: "unavailable" as const };
     }
 
-    if (result.type === "category_not_found") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: jokePresenter.jokeCategoryNotFound({
-          category: normalizedCategory || "",
-        }),
+    if (apiResult.type === "category_not_found") {
+      const text = jokePresenter.jokeCategoryNotFound({
+        category: normalizedCategory || "",
       });
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    if (result.type !== "success") {
-      return telegramApiBotClient.sendMessage({
-        chatId,
-        text: jokePresenter.jokeUnavailable(),
-      });
+    if (apiResult.type !== "success") {
+      const text = jokePresenter.jokeUnavailable();
+      await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+      return;
     }
 
-    return telegramApiBotClient.sendMessage({
-      chatId,
-      text: jokePresenter.jokeSuccess({ joke: result.joke! }),
-    });
+    const responseText = jokePresenter.jokeSuccess({ joke: apiResult.joke! });
+    await sendAndLogMessage(chatId, responseText, parentTelegramMessageId);
   },
 };

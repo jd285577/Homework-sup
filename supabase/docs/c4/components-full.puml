@@ -7,6 +7,7 @@ System_Ext(frankfurter, "Frankfurter API", "Внешний сервис курс
 System_Ext(weatherapi, "WeatherAPI.com", "Внешний сервис погоды")
 System_Ext(jokeapi, "JokeAPI", "Внешний сервис шуток")
 System_Ext(dogceo, "Dog CEO API", "Внешний сервис фото собак")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и clients")
 
 System_Boundary(project, "Telegram Utility Bot") {
   Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
@@ -15,8 +16,8 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Маршрутизирует команды на use cases")
-    Component(commandParser, "parseTelegramCommand", "Function", "Нормализует команды и разбирает параметры use cases")
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Игнорирует update без текста, берёт время отправки и передаёт данные в telegramWebhookUseCase")
+    Component(commandParser, "parseTelegramCommand", "Function", "Нормализует команды и разбирает параметры")
     Component(startPresenter, "startBotPresenter", "Presenter", "Формирует приветствие")
     Component(convertPresenter, "convertCurrencyPresenter", "Presenter", "Формирует ответы конвертации")
     Component(weatherPresenter, "weatherPresenter", "Presenter", "Формирует погодные ответы")
@@ -26,11 +27,15 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(applicationBoundary, "Application") {
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение, пропускает дубль и маршрутизирует команду")
+    Component(saveIncomingUseCase, "saveIncomingMessageUseCase", "Use Case", "Регистрирует клиента и сохраняет сообщение с role=user")
+    Component(saveBotResponseUseCase, "saveBotResponseUseCase", "Use Case", "Сохраняет ответ бота с role=assistant")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет текст и после успеха вызывает saveBotResponseUseCase")
     Component(startUseCase, "startBotUseCase", "Use Case", "Формирует /start ответ")
     Component(convertUseCase, "convertCurrencyUseCase", "Use Case", "Конвертирует валюты")
     Component(weatherUseCase, "checkWeatherUseCase", "Use Case", "Получает погоду")
     Component(jokeUseCase, "getJokeUseCase", "Use Case", "Получает и выбирает шутку")
-    Component(dogUseCase, "getDogUseCase", "Use Case", "Получает случайное фото собаки")
+    Component(dogUseCase, "getDogUseCase", "Use Case", "Получает фото, отправляет его и сохраняет [фото] <адрес>")
     Component(defaultUseCase, "requestHelpUseCase", "Use Case", "Обрабатывает неизвестный текст и команды")
   }
 
@@ -40,10 +45,13 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(weatherClient, "weatherApiClient", "Outbound Adapter", "Получает данные погоды")
     Component(jokeClient, "jokeApiClient", "Outbound Adapter", "Получает безопасные шутки")
     Component(dogClient, "dogApiClient", "Outbound Adapter", "Получает случайное фото")
+    Component(messagesAdapter, "messagesDbAdapter", "Outbound Adapter", "INSERT в messages; определяет дубль по коду 23505")
+    Component(clientsAdapter, "clientsDbAdapter", "Outbound Adapter", "Upsert клиента в clients")
+    Component(dbClient, "supabaseClient", "supabase-js", "Типизированный клиент PostgreSQL")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY и WEBHOOK_URL")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
   }
 }
 
@@ -51,12 +59,15 @@ Rel(telegramWebhookFn, webhookHandler, "Передаёт Telegram update пос�
 Rel(setWebhookFn, apiClient, "Вызывает setWebhook при развёртывании")
 Rel(telegramWebhookFn, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
 Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, startUseCase, "Маршрутизирует /start")
-Rel(commandParser, convertUseCase, "Маршрутизирует /convert")
-Rel(commandParser, weatherUseCase, "Маршрутизирует /weather")
-Rel(commandParser, jokeUseCase, "Маршрутизирует /joke")
-Rel(commandParser, dogUseCase, "Маршрутизирует /dog")
-Rel(commandParser, defaultUseCase, "Маршрутизирует неизвестные команды")
+Rel(webhookHandler, webhookCoordinator, "chatId, telegramMessageId, sentAt, command, args, профиль, messageText")
+
+Rel(webhookCoordinator, saveIncomingUseCase, "Сохраняет входящее до маршрутизации; при дубле останавливает обработку")
+Rel(webhookCoordinator, startUseCase, "/start")
+Rel(webhookCoordinator, convertUseCase, "/convert")
+Rel(webhookCoordinator, weatherUseCase, "/weather")
+Rel(webhookCoordinator, jokeUseCase, "/joke")
+Rel(webhookCoordinator, dogUseCase, "/dog")
+Rel(webhookCoordinator, defaultUseCase, "help и неизвестные команды")
 
 Rel(startUseCase, startPresenter, "Передаёт прикладные данные")
 Rel(convertUseCase, convertPresenter, "Передаёт прикладной результат")
@@ -65,16 +76,29 @@ Rel(jokeUseCase, jokePresenter, "Передаёт шутку или ошибку
 Rel(dogUseCase, dogPresenter, "Передаёт ошибку фото")
 Rel(defaultUseCase, helpPresenter, "Запрашивает справку")
 
-Rel(startUseCase, apiClient, "sendMessage")
+Rel(startUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(convertUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(weatherUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(jokeUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(defaultUseCase, sendLog, "Текст ответа и parentTelegramMessageId")
+Rel(dogUseCase, sendLog, "Текст ошибки и parentTelegramMessageId")
+Rel(sendLog, apiClient, "sendMessage")
+Rel(sendLog, saveBotResponseUseCase, "После успешной отправки, если сообщение пользователя сохранено")
+Rel(dogUseCase, apiClient, "sendPhoto")
+Rel(dogUseCase, saveBotResponseUseCase, "[фото] <адрес> после успешной отправки")
+
 Rel(convertUseCase, currencyClient, "getRate")
-Rel(convertUseCase, apiClient, "sendMessage")
 Rel(weatherUseCase, weatherClient, "getWeather")
-Rel(weatherUseCase, apiClient, "sendMessage")
 Rel(jokeUseCase, jokeClient, "getJoke")
-Rel(jokeUseCase, apiClient, "sendMessage")
 Rel(dogUseCase, dogClient, "getRandomDogImage")
-Rel(dogUseCase, apiClient, "sendPhoto или sendMessage при ошибке")
-Rel(defaultUseCase, apiClient, "sendMessage")
+
+Rel(saveIncomingUseCase, clientsAdapter, "ensureClientExists")
+Rel(saveIncomingUseCase, messagesAdapter, "saveMessage(role=user), результат {duplicate}")
+Rel(saveBotResponseUseCase, messagesAdapter, "saveMessage(role=assistant, parent_telegram_message_id)")
+Rel(messagesAdapter, dbClient, "from('messages').insert")
+Rel(clientsAdapter, dbClient, "from('clients').upsert")
+Rel(dbClient, supabaseDb, "INSERT / UPSERT", "HTTPS PostgREST")
+Rel(dbClient, envConfig, "Читает SUPABASE_URL и SUPABASE_ANON_KEY")
 
 Rel(apiClient, telegram, "sendMessage, sendPhoto, setWebhook", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")

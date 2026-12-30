@@ -6,35 +6,36 @@ System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
 System_Ext(dogceo, "Dog CEO API", "Внешний сервис случайных фото собак")
 
 System_Boundary(project, "Telegram Utility Bot") {
-  Container_Boundary(functionBoundary, "Edge Function telegram-webhook") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Обрабатывает команду /dog")
-    Component(commandParser, "parseTelegramCommand", "Function", "Нормализует /dog и игнорирует лишние слова")
-  }
-
   Container_Boundary(presentationBoundary, "Presentation") {
-    Component(dogPresenter, "dogPresenter", "Presenter", "Формирует текстовые ответы об ошибках сервиса фото или Telegram")
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Разбирает /dog и вызывает telegramWebhookUseCase")
+    Component(dogPresenter, "dogPresenter", "Presenter", "dogUnavailable и photoSendFailed")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
-    Component(dogUseCase, "getDogUseCase", "Use Case", "Получает фото и различает ошибку Dog CEO и ошибку отправки")
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение, маршрутизирует /dog, лишние параметры игнорируются")
+    Component(dogUseCase, "getDogUseCase", "Use Case", "Получает фото, отправляет его; различает ошибку Dog CEO и ошибку отправки")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет текст ошибки и сохраняет его")
+    Component(saveBotResponseUseCase, "saveBotResponseUseCase", "Use Case", "Сохраняет [фото] <адрес> после успешной отправки")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
-    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "Отправляет фото методом sendPhoto или текст ошибки")
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendPhoto или sendMessage при ошибке")
     Component(dogClient, "dogApiClient", "Outbound Adapter", "Получает и валидирует адрес случайного фото")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и TELEGRAM_WEBHOOK_SECRET")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN")
   }
 }
 
-Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, dogUseCase, "Передаёт chatId; лишние параметры игнорируются")
-Rel(dogUseCase, dogPresenter, "Передаёт тип ошибки сервиса или Telegram")
+Rel(webhookHandler, webhookCoordinator, "command=dog")
+Rel(webhookCoordinator, dogUseCase, "chatId, parentTelegramMessageId")
 Rel(dogUseCase, dogClient, "getRandomDogImage()")
-Rel(dogUseCase, apiClient, "sendPhoto(chatId, imageUrl) или sendMessage")
-Rel(webhookHandler, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(dogUseCase, dogPresenter, "dogUnavailable или photoSendFailed")
+Rel(dogUseCase, apiClient, "sendPhoto(chatId, imageUrl)")
+Rel(dogUseCase, sendLog, "Текст ошибки")
+Rel(sendLog, apiClient, "sendMessage")
+Rel(dogUseCase, saveBotResponseUseCase, "При ok=true и наличии parentTelegramMessageId; ошибка логируется и не влияет на ответ")
 Rel(apiClient, telegram, "POST /sendPhoto или /sendMessage", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
 Rel(dogClient, dogceo, "GET /breeds/image/random", "HTTPS JSON")

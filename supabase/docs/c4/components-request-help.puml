@@ -5,17 +5,15 @@
 System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
 
 System_Boundary(project, "Telegram Utility Bot") {
-  Container_Boundary(functionBoundary, "Edge Function telegram-webhook") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Обрабатывает неизвестную команду или обычный текст")
-    Component(commandParser, "parseTelegramCommand", "Function", "Возвращает command undefined для help-сценария")
-  }
-
   Container_Boundary(presentationBoundary, "Presentation") {
-    Component(helpPresenter, "requestHelpPresenter", "Presenter", "Формирует обязательную фразу и список доступных команд")
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Для обычного текста и неизвестных команд передаёт command=help")
+    Component(helpPresenter, "requestHelpPresenter", "Presenter", "Формирует фразу и список доступных команд")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
-    Component(defaultUseCase, "requestHelpUseCase", "Use Case", "Принимает chatId и запрашивает текст справки")
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение; help и default: вызывает requestHelpUseCase")
+    Component(defaultUseCase, "requestHelpUseCase", "Use Case", "Принимает chatId и parentTelegramMessageId")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет ответ и сохраняет его")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
@@ -23,16 +21,21 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и TELEGRAM_WEBHOOK_SECRET")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN")
   }
 }
 
-Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, defaultUseCase, "Передаёт chatId для неизвестной команды или обычного текста")
-Rel(defaultUseCase, helpPresenter, "Вызывает helpRequested")
-Rel(defaultUseCase, apiClient, "sendMessage со справкой о /convert, /weather, /joke и /dog")
-Rel(webhookHandler, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(webhookHandler, webhookCoordinator, "command=help для текста и неизвестных команд")
+Rel(webhookCoordinator, defaultUseCase, "chatId, parentTelegramMessageId")
+Rel(defaultUseCase, helpPresenter, "helpRequested()")
+Rel(defaultUseCase, sendLog, "Текст справки")
+Rel(sendLog, apiClient, "sendMessage")
 Rel(apiClient, telegram, "POST /sendMessage", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
+
+note right of webhookHandler
+  Update без message.text (фото, стикер, голос)
+  не доходит до help: handleTelegramUpdate его игнорирует.
+end note
 
 @enduml

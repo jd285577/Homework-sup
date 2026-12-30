@@ -7,7 +7,6 @@
 .supabase/
 supabase/.branches/
 supabase/.temp/
-supabase/migrations/
 
 # Node modules
 node_modules/
@@ -21,6 +20,7 @@ package-lock.json
 *.swp
 *.swo
 *~
+.github/
 
 # OS
 .DS_Store

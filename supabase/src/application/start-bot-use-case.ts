@@ -1,14 +1,15 @@
-import { telegramApiBotClient } from "../adapters/telegram-api-bot-clients.ts";
 import { startBotPresenter } from "../presentation/start-bot-presenter.ts";
+import { sendAndLogMessage } from "./send-and-log-message.ts";
 
 interface StartBotParams {
   chatId: number;
+  parentTelegramMessageId?: number;
   firstName?: string;
 }
 
 export const startBotUseCase = {
-  execute: async ({ chatId, firstName }: StartBotParams) => telegramApiBotClient.sendMessage({
-    chatId,
-    text: startBotPresenter.started({ firstName }),
-  }),
+  execute: async ({ chatId, parentTelegramMessageId, firstName }: StartBotParams) => {
+    const text = startBotPresenter.started({ firstName });
+    await sendAndLogMessage(chatId, text, parentTelegramMessageId);
+  },
 };

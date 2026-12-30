@@ -6,17 +6,15 @@ System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
 System_Ext(jokeapi, "JokeAPI", "Внешний сервис случайных шуток")
 
 System_Boundary(project, "Telegram Utility Bot") {
-  Container_Boundary(functionBoundary, "Edge Function telegram-webhook") {
-    Component(webhookHandler, "handleTelegramCommand", "Function", "Обрабатывает команду /joke")
-    Component(commandParser, "parseTelegramCommand", "Function", "Нормализует /joke; получает категорию или параметр отсутствует")
-  }
-
   Container_Boundary(presentationBoundary, "Presentation") {
-    Component(jokePresenter, "jokePresenter", "Presenter", "Формирует success и ошибки несуществующей категории, формата или сервиса")
+    Component(webhookHandler, "handleTelegramUpdate", "Function", "Разбирает /joke и вызывает telegramWebhookUseCase")
+    Component(jokePresenter, "jokePresenter", "Presenter", "Формирует success и ошибки категории, формата или сервиса")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
-    Component(jokeUseCase, "getJokeUseCase", "Use Case", "Валидирует категорию и параметр count, получает и выбирает шутку")
+    Component(webhookCoordinator, "telegramWebhookUseCase", "Coordinator Use Case", "Сохраняет входящее сообщение, передаёт category и parameterCount")
+    Component(jokeUseCase, "getJokeUseCase", "Use Case", "Валидирует категорию и parameterCount, получает и выбирает шутку")
+    Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет ответ и сохраняет его")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
@@ -25,16 +23,16 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и TELEGRAM_WEBHOOK_SECRET")
+    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN")
   }
 }
 
-Rel(webhookHandler, commandParser, "Передаёт update.message.text")
-Rel(commandParser, jokeUseCase, "Передаёт chatId и category либо count параметров")
-Rel(jokeUseCase, jokePresenter, "Передаёт single/twopart шутку или тип ошибки")
+Rel(webhookHandler, webhookCoordinator, "command=joke, args")
+Rel(webhookCoordinator, jokeUseCase, "chatId, parentTelegramMessageId, category, parameterCount")
+Rel(jokeUseCase, jokePresenter, "jokeSuccess или ошибка")
 Rel(jokeUseCase, jokeClient, "getJoke(category или Any)")
-Rel(jokeUseCase, apiClient, "sendMessage с текстом результата")
-Rel(webhookHandler, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(jokeUseCase, sendLog, "Текст результата")
+Rel(sendLog, apiClient, "sendMessage")
 Rel(apiClient, telegram, "POST /sendMessage", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
 Rel(jokeClient, jokeapi, "GET /joke/{category}?safe-mode", "HTTPS JSON")

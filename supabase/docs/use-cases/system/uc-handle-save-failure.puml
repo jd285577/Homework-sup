@@ -1,0 +1,36 @@
+@startuml UC_HandleSaveFailure
+title Системный сценарий — Сбой запоминания сообщения
+
+actor "Пользователь" as user
+participant "Система" as system
+actor "Владелец бота" as owner
+
+== Сообщение пользователя ==
+user -> system : Пишет "/weather Минск"
+activate system
+
+alt Запомнить сообщение не удалось
+    system -> system : Фиксирует ошибку в рабочем журнале системы
+    note right of system
+        Сбой не влияет на ответ пользователю.
+        Бот не падает и отвечает как обычно.
+    end note
+end
+
+system --> user : Погода в Минске (или сообщение об ошибке сервиса погоды)
+deactivate system
+
+== Последствия ==
+owner -> system : Просматривает журнал переписки
+activate system
+system --> owner : Этого сообщения и ответа на него в журнале нет
+deactivate system
+
+note over system, owner
+    Если сообщение пользователя не запомнено,
+    ответ бота тоже не запоминается.
+    Ошибка при запоминании самого ответа
+    также не влияет на ответ пользователю.
+end note
+
+@enduml

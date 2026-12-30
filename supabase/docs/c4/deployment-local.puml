@@ -9,7 +9,9 @@ Deployment_Node(local, "Локальный компьютер", "Windows/Linux/m
     Container(healthFn, "health function", "supabase/functions/health/index.ts", "Healthcheck endpoint для локального тестирования")
   }
 
-  Deployment_Node(localEnv, "Локальные переменные окружения", ".env.local или supabase/.env.local", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL")
+  Deployment_Node(localEnv, "Локальные переменные окружения", ".env.local или supabase/.env.local", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+
+  Deployment_Node(localDb, "Локальная БД Supabase", "PostgreSQL (supabase start)", "Таблицы messages и clients; миграции из supabase/migrations")
 
   Deployment_Node(tunnelClient, "Cloudflare Tunnel (опционально)", "cloudflared CLI") {
     Container(tunnel, "Quick Tunnel", "HTTPS tunnel для локальной разработки", "Публикует webhook на localhost")
@@ -30,6 +32,7 @@ Rel(telegram, publicEndpoint, "POST /telegram/webhook с update (для лока
 Rel(publicEndpoint, tunnel, "Маршрутизирует webhook-трафик через tunnel", "HTTPS tunnel")
 Rel(tunnel, denoRuntime, "Проксирует запрос на локальный Deno runtime", "HTTP :54321")
 Rel(localEnv, denoRuntime, "Предоставляет Deno.env переменные")
+Rel(denoRuntime, localDb, "Запись сообщений и клиентов", "HTTP PostgREST")
 Rel(denoRuntime, telegram, "sendMessage, sendPhoto и setWebhook", "HTTPS JSON")
 Rel(denoRuntime, frankfurter, "Запрашивает курсы для /convert", "HTTPS JSON")
 Rel(denoRuntime, weatherapi, "Запрашивает погоду для /weather", "HTTPS JSON")

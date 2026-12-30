@@ -5,6 +5,10 @@ interface TelegramApiResponse {
   type?: string;
   description?: string;
   status?: number;
+  result?: {
+    message_id?: number;
+    [key: string]: any;
+  };
 }
 
 interface TelegramCommand {
