@@ -1,0 +1,51 @@
+@startuml components-admin-chats
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Component.puml
+
+System_Ext(adminUi, "Админка бота", "Веб-приложение (Render Static Site), запрашивает список диалогов с CORS")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "READ-ONLY VIEW admin_chats_view (на основе messages и clients)")
+
+System_Boundary(project, "Telegram Utility Bot") {
+  Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
+    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "GET/OPTIONS, CORS, auth: none; не влияет на telegram-webhook")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "handleCorsPreflight (204), jsonResponse, errorResponse, methodNotAllowedResponse (405)")
+  }
+
+  Container_Boundary(presentationBoundary, "Presentation") {
+    Component(getAdminChatsPresenter, "getAdminChatsPresenter", "Presenter", "chatsLoaded, chatsUnavailable; содержит toIsoUtc и AdminErrorPayload")
+  }
+
+  Container_Boundary(applicationBoundary, "Application") {
+    Component(getAdminChatsUseCase, "getAdminChatsUseCase", "Use Case", "Загружает диалоги, фильтрует неполные строки и выбирает presenter-метод")
+  }
+
+  Container_Boundary(adapterBoundary, "Adapters") {
+    Component(adminChatsAdapter, "adminChatsDbAdapter", "Outbound Adapter", "SELECT из admin_chats_view с сортировкой по last_message_created_at DESC, last_message_id DESC")
+    Component(dbClient, "supabaseClient", "supabase-js", "Типизированный клиент PostgreSQL")
+  }
+
+  Container_Boundary(configBoundary, "Конфигурация") {
+    Component(envConfig, "config.ts", "process.env", "SUPABASE_URL и SUPABASE_ANON_KEY")
+    Component(denoEnv, "Deno.env", "Edge Runtime Env", "ADMIN_ALLOWED_ORIGIN (по умолчанию '*')")
+  }
+}
+
+Rel(adminUi, adminChatsFn, "GET /functions/v1/admin-chats (или OPTIONS preflight)", "HTTPS JSON")
+Rel(adminChatsFn, adminHttp, "OPTIONS -> 204, 405 или JSON-ответ/ошибка с CORS")
+Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
+Rel(adminChatsFn, getAdminChatsUseCase, "execute()")
+Rel(getAdminChatsUseCase, adminChatsAdapter, "getAdminChats()")
+Rel(getAdminChatsUseCase, getAdminChatsPresenter, "chatsLoaded(chats) или chatsUnavailable()")
+Rel(adminChatsAdapter, dbClient, "from('admin_chats_view').select().order().order()")
+Rel(dbClient, supabaseDb, "SELECT FROM public.admin_chats_view", "HTTPS PostgREST")
+Rel(dbClient, envConfig, "Читает SUPABASE_URL и SUPABASE_ANON_KEY")
+
+note right of adminChatsAdapter
+  Используется только READ-ONLY VIEW admin_chats_view
+  (DISTINCT ON (chat_id) + JOIN clients),
+  без функций, процедур и триггеров в БД.
+  При ошибке возвращается 500 INTERNAL_ERROR без
+  технических деталей БД в ответе клиенту.
+end note
+
+@enduml

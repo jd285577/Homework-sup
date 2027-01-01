@@ -17,7 +17,7 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "SUPABASE_URL и SUPABASE_ANON_KEY")
+    Component(envConfig, "config.ts", "process.env", "SUPABASE_URL и SUPABASE_ANON_KEY", $tags="updated")
   }
 }
 

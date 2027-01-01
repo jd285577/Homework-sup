@@ -66,7 +66,19 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "admin_chats_view": {
+              Row: {
+                "chat_id": number | null
+                "first_name": string | null
+                "last_message_created_at": string | null
+                "last_message_id": number | null
+                "last_message_role": Database["public"]["Enums"]["message_role"] | null
+                "last_message_text": string | null
+                "last_name": string | null
+                "username": string | null
+              }
+              Relationships: []
+            }
           }
           Functions: {
             [_ in never]: never

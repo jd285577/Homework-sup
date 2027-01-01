@@ -40,7 +40,7 @@
 
 - Файл: `<scenario>-presenter.ts` (kebab-case);
 - Экспорт: `<scenario>Presenter` (camelCase);
-- Допустимые presenters: `startBotPresenter`, `convertCurrencyPresenter`, `weatherPresenter`, `jokePresenter`, `dogPresenter`, `requestHelpPresenter`;
+- Допустимые presenters: `startBotPresenter`, `convertCurrencyPresenter`, `weatherPresenter`, `jokePresenter`, `dogPresenter`, `requestHelpPresenter`, `getAdminChatsPresenter`, `getAdminMessagesPresenter`;
 - Не создаётся неиспользуемый общий универсальный форматтер.
 
 ### Методы presenter
@@ -52,7 +52,9 @@
 - `jokePresenter`: `jokeSuccess`, `invalidJokeRequest`, `jokeCategoryNotFound`, `jokeUnavailable`;
 - `dogPresenter`: `dogUnavailable`, `photoSendFailed`;
 - `startBotPresenter`: `started`;
-- `requestHelpPresenter`: `helpRequested`.
+- `requestHelpPresenter`: `helpRequested`;
+- `getAdminChatsPresenter`: `chatsLoaded`, `chatsUnavailable`;
+- `getAdminMessagesPresenter`: `messagesLoaded`, `invalidChatId`, `invalidPage`, `chatNotFound`, `messagesUnavailable`.
 
 Методы принимают примитивы или простые данные от use case. Они не принимают Telegram update и не выполняют отправку.
 
@@ -131,6 +133,13 @@ Adapter:
 - `clients-db-adapter.ts` (`clientsDbAdapter`) — `ensureClientExists` (`upsert` по `chat_id`), `updateClient`;
 - `messages-db-adapter.ts` (`messagesDbAdapter`) — `saveMessage` (`insert`; код ошибки PostgreSQL `23505` возвращает `{ duplicate: true }`).
 
+### Правила работы с БД
+
+- Для запросов к БД используется **только SDK `supabase-js`** (через типизированный `supabaseClient`).
+- В БД **не создаются** функции (включая RPC), хранимые процедуры и триггеры — вся логика реализуется на бэкенде.
+- Допускается использование **`VIEW`** (только для чтения/проекций, без процедурной логики).
+- При построении запросов используются **только параметризованные методы SDK** (`.eq("chat_id", chatId)`, `.in(...)`, `.order(...)`, `.range(from, to)` и т.д.). **Склейка и интерполяция строк** для запросов и фильтров запрещена (пример правила S1 — защита от инъекций).
+
 ## Planned evolution
 
 Сознательно принятые текущие компромиссы:
@@ -157,6 +166,7 @@ Adapter:
 - Не импортировать `adapters/` в `presentation/`.
 - Не сохранять исходный echo use case и echo-ответы в рабочей реализации.
 - Не фиксировать токены, ключи API и webhook-секреты в репозитории. Секреты остаются в игнорируемом `supabase/functions/.env` или переменных окружения (Supabase Secrets).
+- Не создавать в БД функции, процедуры и триггеры; не обходить SDK `supabase-js` и не собирать запросы/фильтры склейкой строк.
 
 ## Правила для миграций БД
 

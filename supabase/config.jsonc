@@ -499,6 +499,8 @@
   "functions": {
     "set-webhook": {"verify_jwt": false},
     "telegram-webhook": {"verify_jwt": false},
-    "health": {"verify_jwt": false}
+    "health": {"verify_jwt": false},
+    "admin-chats": {"verify_jwt": false},
+    "admin-messages": {"verify_jwt": false}
   }
 }

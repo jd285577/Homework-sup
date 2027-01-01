@@ -8,13 +8,14 @@ participant "Система" as system
 telegram -> system : Сообщение пользователя
 activate system
 system -> system : Запоминает сообщение и отвечает пользователю
+system --> telegram : Подтверждает приём
 deactivate system
 
 == Повторная доставка ==
 telegram -> system : То же самое сообщение ещё раз
 activate system
 system -> system : Узнаёт сообщение, которое уже запомнено
-system -> telegram : Подтверждает приём
+system --> telegram : Подтверждает приём
 deactivate system
 
 note right of system

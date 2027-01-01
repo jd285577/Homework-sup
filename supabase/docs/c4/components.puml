@@ -3,20 +3,24 @@
 !include C4-PlantUML/C4_Component.puml
 
 System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
-System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и clients")
+System_Ext(adminUi, "Админка бота", "Веб-приложение (Render Static Site), вызывает Admin API с CORS")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages, clients и READ-ONLY VIEW admin_chats_view (без функций, процедур и триггеров)")
 System_Ext(externalApis, "Внешние API", "Frankfurter, WeatherAPI, JokeAPI, Dog CEO")
 
 System_Boundary(project, "Telegram Utility Bot") {
   Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
     Component(telegramWebhookFn, "telegram-webhook/index.ts", "Edge Function (Deno)", "Точка входа, проверка secret-token")
-    Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрация webhook URL")
+    Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрация webhook URL и команд")
     Component(healthFn, "health/index.ts", "Edge Function (Deno)", "Healthcheck")
+    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "GET/OPTIONS с CORS (auth: none)")
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS с CORS, chatId/page (auth: none)")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "CORS preflight (204), заголовки, JSON-ответы и ошибки")
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {
     Component(webhookHandler, "handleTelegramUpdate", "Function", "Фильтрует update без текста, разбирает команду, вызывает telegramWebhookUseCase")
     Component(commandParser, "parseTelegramCommand", "Function", "Нормализует команды и параметры")
-    Component(presenters, "Presenters", "Presentation", "Формируют тексты ответов сценариев")
+    Component(presenters, "Presenters", "Presentation", "Формируют тексты ответов бота и JSON-ответы/ошибки Admin API")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
@@ -25,17 +29,22 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(saveIncomingUseCase, "saveIncomingMessageUseCase", "Use Case", "Сохраняет клиента и входящее сообщение")
     Component(sendLog, "sendAndLogMessage", "Application helper", "Отправляет ответ и вызывает saveBotResponseUseCase")
     Component(saveBotResponseUseCase, "saveBotResponseUseCase", "Use Case", "Сохраняет ответ бота")
+    Component(getAdminChatsUseCase, "getAdminChatsUseCase", "Use Case", "Загружает список диалогов с последним сообщением")
+    Component(getAdminMessagesUseCase, "getAdminMessagesUseCase", "Use Case", "Валидирует chatId/page, считает пагинацию (5 шт.), сортирует страницу в ASC")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
-    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendMessage, sendPhoto, setWebhook")
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendMessage, sendPhoto, setWebhook, setMyCommands")
     Component(externalClients, "API Clients", "Outbound Adapters", "frankfurter, weather, joke и dog клиенты")
     Component(messagesAdapter, "messagesDbAdapter", "Outbound Adapter", "Запись сообщений, определение дубля")
     Component(clientsAdapter, "clientsDbAdapter", "Outbound Adapter", "Регистрация клиента")
+    Component(adminChatsAdapter, "adminChatsDbAdapter", "Outbound Adapter", "SELECT из admin_chats_view через supabase-js")
+    Component(adminMessagesAdapter, "adminMessagesDbAdapter", "Outbound Adapter", "chatExists, countMessages, getMessagesRange (supabase-js)")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "Секреты Telegram, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+    Component(envConfig, "config.ts", "process.env", "Секреты Telegram, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+    Component(denoEnv, "Deno.env", "Edge Runtime Env", "TELEGRAM_WEBHOOK_SECRET (webhook), ADMIN_ALLOWED_ORIGIN (admin CORS)")
   }
 }
 
@@ -56,10 +65,25 @@ Rel(saveIncomingUseCase, messagesAdapter, "saveMessage(role=user)")
 Rel(saveBotResponseUseCase, messagesAdapter, "saveMessage(role=assistant)")
 Rel(messagesAdapter, supabaseDb, "INSERT INTO messages", "supabase-js")
 Rel(clientsAdapter, supabaseDb, "UPSERT INTO clients", "supabase-js")
-Rel(apiClient, telegram, "sendMessage, sendPhoto, setWebhook", "HTTPS JSON")
+Rel(apiClient, telegram, "sendMessage, sendPhoto, setWebhook, setMyCommands", "HTTPS JSON")
 Rel(externalClients, externalApis, "Запросы к внешним API", "HTTPS JSON")
-Rel(setWebhookFn, apiClient, "Вызывает setWebhook")
-Rel(telegramWebhookFn, envConfig, "Читает TELEGRAM_WEBHOOK_SECRET")
+Rel(setWebhookFn, apiClient, "Вызывает setWebhook и setMyCommands")
+Rel(setWebhookFn, envConfig, "Читает WEBHOOK_URL")
+Rel(telegramWebhookFn, denoEnv, "Читает TELEGRAM_WEBHOOK_SECRET")
+
+Rel(adminUi, adminChatsFn, "GET /admin-chats", "HTTPS JSON")
+Rel(adminUi, adminMessagesFn, "GET /admin-messages?chatId&page", "HTTPS JSON")
+Rel(adminChatsFn, adminHttp, "CORS и ответы")
+Rel(adminMessagesFn, adminHttp, "CORS и ответы")
+Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
+Rel(adminChatsFn, getAdminChatsUseCase, "execute()")
+Rel(adminMessagesFn, getAdminMessagesUseCase, "execute({ rawChatId, rawPage })")
+Rel(getAdminChatsUseCase, presenters, "getAdminChatsPresenter")
+Rel(getAdminMessagesUseCase, presenters, "getAdminMessagesPresenter")
+Rel(getAdminChatsUseCase, adminChatsAdapter, "getAdminChats()")
+Rel(getAdminMessagesUseCase, adminMessagesAdapter, "countMessages, chatExists, getMessagesRange")
+Rel(adminChatsAdapter, supabaseDb, "SELECT FROM admin_chats_view", "supabase-js")
+Rel(adminMessagesAdapter, supabaseDb, "SELECT FROM messages, clients", "supabase-js")
 
 note right of useCases
   Детали вынесены в диаграммы:
@@ -69,7 +93,8 @@ note right of useCases
   components-save-bot-response
   components-start-bot, components-convert-currency,
   components-check-weather, components-get-joke,
-  components-get-dog, components-request-help
+  components-get-dog, components-request-help,
+  components-admin-chats, components-admin-messages
 end note
 
 @enduml

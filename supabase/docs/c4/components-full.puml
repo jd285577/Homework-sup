@@ -3,16 +3,21 @@
 !include C4-PlantUML/C4_Component.puml
 
 System_Ext(telegram, "Telegram Bot API", "Внешний Telegram-сервис")
+System_Ext(adminUi, "Админка бота", "Веб-приложение (Render Static Site), запрашивает историю переписки с CORS")
 System_Ext(frankfurter, "Frankfurter API", "Внешний сервис курсов")
 System_Ext(weatherapi, "WeatherAPI.com", "Внешний сервис погоды")
 System_Ext(jokeapi, "JokeAPI", "Внешний сервис шуток")
 System_Ext(dogceo, "Dog CEO API", "Внешний сервис фото собак")
-System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и clients")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages, clients и READ-ONLY VIEW admin_chats_view (индексы для пагинации; без функций, процедур и триггеров)")
 
 System_Boundary(project, "Telegram Utility Bot") {
   Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
     Component(telegramWebhookFn, "telegram-webhook/index.ts", "Edge Function (Deno)", "Точка входа, проверка secret-token")
-    Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрирует webhook URL при развёртывании")
+    Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрирует webhook URL и команды при развёртывании")
+    Component(healthFn, "health/index.ts", "Edge Function (Deno)", "Healthcheck endpoint")
+    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "GET/OPTIONS, CORS, auth: none")
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS, query chatId/page, CORS, auth: none")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "handleCorsPreflight, getCorsHeaders, jsonResponse, errorResponse, methodNotAllowedResponse")
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {
@@ -24,6 +29,8 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(jokePresenter, "jokePresenter", "Presenter", "Формирует шутки и ошибки JokeAPI")
     Component(dogPresenter, "dogPresenter", "Presenter", "Формирует ответ об ошибке фото")
     Component(helpPresenter, "requestHelpPresenter", "Presenter", "Формирует справку")
+    Component(getAdminChatsPresenter, "getAdminChatsPresenter", "Presenter", "chatsLoaded, chatsUnavailable; содержит toIsoUtc и AdminErrorPayload")
+    Component(getAdminMessagesPresenter, "getAdminMessagesPresenter", "Presenter", "messagesLoaded, invalidChatId, invalidPage, chatNotFound, messagesUnavailable")
   }
 
   Container_Boundary(applicationBoundary, "Application") {
@@ -37,27 +44,33 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(jokeUseCase, "getJokeUseCase", "Use Case", "Получает и выбирает шутку")
     Component(dogUseCase, "getDogUseCase", "Use Case", "Получает фото, отправляет его и сохраняет [фото] <адрес>")
     Component(defaultUseCase, "requestHelpUseCase", "Use Case", "Обрабатывает неизвестный текст и команды")
+    Component(getAdminChatsUseCase, "getAdminChatsUseCase", "Use Case", "Загружает список диалогов через adminChatsDbAdapter")
+    Component(getAdminMessagesUseCase, "getAdminMessagesUseCase", "Use Case", "Валидирует chatId/page, считает пагинацию (pageSize=5), разворачивает страницу в ASC")
   }
 
   Container_Boundary(adapterBoundary, "Adapters") {
-    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendMessage, sendPhoto, setWebhook")
+    Component(apiClient, "telegramApiBotClient", "Outbound Adapter", "sendMessage, sendPhoto, setWebhook, setMyCommands")
     Component(currencyClient, "frankfurterApiClient", "Outbound Adapter", "Получает курсы валют")
     Component(weatherClient, "weatherApiClient", "Outbound Adapter", "Получает данные погоды")
     Component(jokeClient, "jokeApiClient", "Outbound Adapter", "Получает безопасные шутки")
     Component(dogClient, "dogApiClient", "Outbound Adapter", "Получает случайное фото")
     Component(messagesAdapter, "messagesDbAdapter", "Outbound Adapter", "INSERT в messages; определяет дубль по коду 23505")
     Component(clientsAdapter, "clientsDbAdapter", "Outbound Adapter", "Upsert клиента в clients")
+    Component(adminChatsAdapter, "adminChatsDbAdapter", "Outbound Adapter", "SELECT из READ-ONLY VIEW admin_chats_view")
+    Component(adminMessagesAdapter, "adminMessagesDbAdapter", "Outbound Adapter", "chatExists, countMessages, getMessagesRange (параметризованный supabase-js)")
     Component(dbClient, "supabaseClient", "supabase-js", "Типизированный клиент PostgreSQL")
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+    Component(envConfig, "config.ts", "process.env", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
+    Component(denoEnv, "Deno.env", "Edge Runtime Env", "TELEGRAM_WEBHOOK_SECRET (webhook), ADMIN_ALLOWED_ORIGIN (admin CORS)")
   }
 }
 
 Rel(telegramWebhookFn, webhookHandler, "Передаёт Telegram update после проверки secret")
-Rel(setWebhookFn, apiClient, "Вызывает setWebhook при развёртывании")
-Rel(telegramWebhookFn, envConfig, "Проверяет TELEGRAM_WEBHOOK_SECRET")
+Rel(setWebhookFn, apiClient, "Вызывает setWebhook и setMyCommands при развёртывании")
+Rel(setWebhookFn, envConfig, "Читает WEBHOOK_URL")
+Rel(telegramWebhookFn, denoEnv, "Проверяет TELEGRAM_WEBHOOK_SECRET")
 Rel(webhookHandler, commandParser, "Передаёт update.message.text")
 Rel(webhookHandler, webhookCoordinator, "chatId, telegramMessageId, sentAt, command, args, профиль, messageText")
 
@@ -97,10 +110,26 @@ Rel(saveIncomingUseCase, messagesAdapter, "saveMessage(role=user), резуль�
 Rel(saveBotResponseUseCase, messagesAdapter, "saveMessage(role=assistant, parent_telegram_message_id)")
 Rel(messagesAdapter, dbClient, "from('messages').insert")
 Rel(clientsAdapter, dbClient, "from('clients').upsert")
-Rel(dbClient, supabaseDb, "INSERT / UPSERT", "HTTPS PostgREST")
+
+Rel(adminUi, adminChatsFn, "GET /functions/v1/admin-chats", "HTTPS JSON")
+Rel(adminUi, adminMessagesFn, "GET /functions/v1/admin-messages?chatId&page", "HTTPS JSON")
+Rel(adminChatsFn, adminHttp, "CORS preflight и JSON-ответы")
+Rel(adminMessagesFn, adminHttp, "CORS preflight и JSON-ответы")
+Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
+Rel(adminChatsFn, getAdminChatsUseCase, "execute()")
+Rel(adminMessagesFn, getAdminMessagesUseCase, "execute({ rawChatId, rawPage })")
+Rel(getAdminChatsUseCase, getAdminChatsPresenter, "chatsLoaded / chatsUnavailable")
+Rel(getAdminMessagesUseCase, getAdminMessagesPresenter, "messagesLoaded / ошибки 400, 404, 500")
+Rel(getAdminMessagesPresenter, getAdminChatsPresenter, "Переиспользует toIsoUtc и типы")
+Rel(getAdminChatsUseCase, adminChatsAdapter, "getAdminChats()")
+Rel(getAdminMessagesUseCase, adminMessagesAdapter, "countMessages, chatExists, getMessagesRange")
+Rel(adminChatsAdapter, dbClient, "from('admin_chats_view').select().order()")
+Rel(adminMessagesAdapter, dbClient, "from('messages'/'clients').select().eq().order().range()")
+
+Rel(dbClient, supabaseDb, "INSERT / UPSERT / SELECT (параметризованный supabase-js)", "HTTPS PostgREST")
 Rel(dbClient, envConfig, "Читает SUPABASE_URL и SUPABASE_ANON_KEY")
 
-Rel(apiClient, telegram, "sendMessage, sendPhoto, setWebhook", "HTTPS JSON")
+Rel(apiClient, telegram, "sendMessage, sendPhoto, setWebhook, setMyCommands", "HTTPS JSON")
 Rel(apiClient, envConfig, "Читает TELEGRAM_TOKEN")
 Rel(currencyClient, frankfurter, "GET /v2/rate/{base}/{quote}", "HTTPS JSON")
 Rel(weatherClient, weatherapi, "GET /v1/current.json", "HTTPS JSON")

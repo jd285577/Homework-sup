@@ -1,0 +1,54 @@
+@startuml components-admin-messages
+!RELATIVE_INCLUDE = 1
+!include C4-PlantUML/C4_Component.puml
+
+System_Ext(adminUi, "Админка бота", "Веб-приложение (Render Static Site), запрашивает страницы сообщений с CORS")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и clients (индексы для постраничной выборки)")
+
+System_Boundary(project, "Telegram Utility Bot") {
+  Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS, читает query chatId/page, CORS, auth: none")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "handleCorsPreflight (204), jsonResponse, errorResponse, methodNotAllowedResponse (405)")
+  }
+
+  Container_Boundary(presentationBoundary, "Presentation") {
+    Component(getAdminMessagesPresenter, "getAdminMessagesPresenter", "Presenter", "messagesLoaded, invalidChatId, invalidPage, chatNotFound, messagesUnavailable")
+    Component(getAdminChatsPresenter, "getAdminChatsPresenter", "Presenter", "Предоставляет общий helper toIsoUtc и типы AdminErrorPayload / AdminMessageRole")
+  }
+
+  Container_Boundary(applicationBoundary, "Application") {
+    Component(getAdminMessagesUseCase, "getAdminMessagesUseCase", "Use Case", "Валидирует chatId и page, считает пагинацию (pageSize=5), разворачивает страницу в ASC")
+  }
+
+  Container_Boundary(adapterBoundary, "Adapters") {
+    Component(adminMessagesAdapter, "adminMessagesDbAdapter", "Outbound Adapter", "chatExists, countMessages, getMessagesRange (параметризованный supabase-js)")
+    Component(dbClient, "supabaseClient", "supabase-js", "Типизированный клиент PostgreSQL")
+  }
+
+  Container_Boundary(configBoundary, "Конфигурация") {
+    Component(envConfig, "config.ts", "process.env", "SUPABASE_URL и SUPABASE_ANON_KEY")
+    Component(denoEnv, "Deno.env", "Edge Runtime Env", "ADMIN_ALLOWED_ORIGIN (по умолчанию '*')")
+  }
+}
+
+Rel(adminUi, adminMessagesFn, "GET /functions/v1/admin-messages?chatId=...&page=... (или OPTIONS)", "HTTPS JSON")
+Rel(adminMessagesFn, adminHttp, "OPTIONS -> 204, 405 или JSON-ответ/ошибка с CORS")
+Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
+Rel(adminMessagesFn, getAdminMessagesUseCase, "execute({ rawChatId, rawPage })")
+Rel(getAdminMessagesUseCase, adminMessagesAdapter, "countMessages, chatExists (если 0), getMessagesRange")
+Rel(getAdminMessagesUseCase, getAdminMessagesPresenter, "messagesLoaded или ошибки 400 / 404 / 500")
+Rel(getAdminMessagesPresenter, getAdminChatsPresenter, "Переиспользует toIsoUtc и типы")
+Rel(adminMessagesAdapter, dbClient, "select/eq/order/range (без склейки строк)")
+Rel(dbClient, supabaseDb, "SELECT FROM messages, clients", "HTTPS PostgREST")
+Rel(dbClient, envConfig, "Читает SUPABASE_URL и SUPABASE_ANON_KEY")
+
+note right of getAdminMessagesUseCase
+  Выборка экономная (NFR-2):
+  1. COUNT(*) без вычитывания всех строк;
+  2. SELECT LIMIT 5 OFFSET (page - 1) * 5
+     по created_at DESC, id DESC;
+  3. разворот страницы до 5 строк в ASC (FR-2.4).
+  Отрицательные safe integer chatId допускаются.
+end note
+
+@enduml

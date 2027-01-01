@@ -3,25 +3,29 @@
 !include C4-PlantUML/C4_Context.puml
 
 Person(user, "Telegram-пользователь", "Отправляет команды /start, /convert, /weather, /joke, /dog или обычный текст")
+Person(owner, "Владелец бота", "Просматривает список диалогов и историю переписки в админке")
 
-System(bot, "Telegram Utility Bot", "Принимает Telegram webhook через Supabase Edge Functions, предоставляет конвертацию валют, погоду, шутки, фото собак и справку, а также запоминает переписку")
+System(bot, "Telegram Utility Bot", "Принимает Telegram webhook через Supabase Edge Functions, предоставляет команды бота, запоминает переписку и отдаёт её через Admin API (GET /admin-chats, GET /admin-messages)")
 
+System_Ext(adminUi, "Админка бота", "Веб-приложение в браузере (Render Static Site, отдельный репозиторий); авторизация пока отсутствует")
 System_Ext(telegram, "Telegram Bot API", "Доставка update и отправка текстовых ответов и фото")
 System_Ext(frankfurter, "Frankfurter API", "Курсы валют и конверсионные ставки")
 System_Ext(weatherapi, "WeatherAPI.com", "Данные о текущей погоде")
 System_Ext(jokeapi, "JokeAPI", "Случайные безопасные шутки по категориям")
 System_Ext(dogceo, "Dog CEO API", "Адреса случайных фото собак")
-System_Ext(supabase, "Supabase Cloud", "Хостинг Edge Functions и переменные окружения")
-System_Ext(supabaseDb, "Supabase PostgreSQL", "Журнал переписки: таблицы messages и clients")
+System_Ext(supabase, "Supabase Cloud", "Хостинг Edge Functions (telegram-webhook, set-webhook, health, admin-chats, admin-messages) и переменные окружения")
+System_Ext(supabaseDb, "Supabase PostgreSQL", "Журнал переписки: таблицы messages, clients, READ-ONLY VIEW admin_chats_view и индексы (без функций, процедур и триггеров)")
 
 Rel(user, telegram, "Отправляет текстовое сообщение или команду", "Telegram")
 Rel(telegram, supabase, "POST update на webhook URL функции telegram-webhook", "HTTPS")
-Rel(supabase, bot, "Запускает Edge Function, обрабатывает Telegram update", "Supabase Edge Functions (Deno)")
-Rel(bot, telegram, "sendMessage, sendPhoto; setWebhook через функцию set-webhook", "HTTPS JSON")
+Rel(owner, adminUi, "Открывает историю переписки, выбирает диалог, листает страницы", "HTTPS (браузер)")
+Rel(adminUi, supabase, "GET /admin-chats, GET /admin-messages (с CORS)", "HTTPS JSON")
+Rel(supabase, bot, "Запускает Edge Functions (webhook и Admin API)", "Supabase Edge Functions (Deno)")
+Rel(bot, telegram, "sendMessage, sendPhoto; setWebhook и setMyCommands через функцию set-webhook", "HTTPS JSON")
 Rel(bot, frankfurter, "Запрашивает курс /v2/rate/{base}/{quote}", "HTTPS JSON")
 Rel(bot, weatherapi, "Запрашивает текущую погоду", "HTTPS JSON")
 Rel(bot, jokeapi, "Запрашивает безопасную шутку", "HTTPS JSON")
 Rel(bot, dogceo, "Запрашивает случайное фото", "HTTPS JSON")
-Rel(bot, supabaseDb, "Сохраняет входящие сообщения, ответы бота и профиль клиента", "HTTPS PostgREST")
+Rel(bot, supabaseDb, "Сохраняет сообщения и клиентов; читает историю переписки (admin_chats_view, messages, clients)", "HTTPS PostgREST (supabase-js)")
 
 @enduml

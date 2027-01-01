@@ -2,14 +2,23 @@
 !RELATIVE_INCLUDE = 1
 !include C4-PlantUML/C4_Deployment.puml
 
+Person(owner, "Владелец бота", "Открывает админку в браузере")
+
+Deployment_Node(renderCloud, "Render", "Static Site hosting") {
+  Container(adminUi, "Админка бота", "Веб-приложение (отдельный репозиторий)", "Список диалогов и история переписки с пагинацией; обращается к Admin API с CORS")
+}
+
 Deployment_Node(supabaseCloud, "Supabase Cloud", "Cloud platform") {
   Deployment_Node(edgeFunctions, "Edge Functions Runtime", "Deno (Edge Runtime)") {
     Container(telegramWebhookFn, "telegram-webhook function", "supabase/functions/telegram-webhook/index.ts", "Принимает Telegram webhook и выполняет все сценарии бота")
-    Container(setWebhookFn, "set-webhook function", "supabase/functions/set-webhook/index.ts", "Регистрирует webhook URL при развёртывании")
+    Container(setWebhookFn, "set-webhook function", "supabase/functions/set-webhook/index.ts", "Регистрирует webhook URL и команды при развёртывании")
+    Component(healthFn, "health function", "supabase/functions/health/index.ts", "Healthcheck endpoint")
+    Component(adminChatsFn, "admin-chats function", "supabase/functions/admin-chats/index.ts", "GET/OPTIONS список диалогов с CORS (auth: none)")
+    Component(adminMessagesFn, "admin-messages function", "supabase/functions/admin-messages/index.ts", "GET/OPTIONS страница сообщений с CORS (auth: none)")
   }
 
-  Container(supabaseSecrets, "Supabase Secrets", "Environment configuration", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY")
-  Container(supabaseDb, "Supabase PostgreSQL", "Database", "Таблицы messages и clients; миграции в supabase/migrations")
+  Container(supabaseSecrets, "Supabase Secrets", "Environment configuration", "TELEGRAM_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEATHER_API_KEY, WEBHOOK_URL, SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_ALLOWED_ORIGIN")
+  Container(supabaseDb, "Supabase PostgreSQL", "Database", "Таблицы messages, clients, VIEW admin_chats_view и индексы; миграции в supabase/migrations")
 }
 
 System_Ext(telegram, "Telegram Bot API", "Облачный сервис Telegram")
@@ -18,15 +27,19 @@ System_Ext(weatherapi, "WeatherAPI.com", "Облачный сервис пого
 System_Ext(jokeapi, "JokeAPI", "Облачный сервис шуток")
 System_Ext(dogceo, "Dog CEO API", "Облачный сервис фото собак")
 
+Rel(owner, adminUi, "Открывает админку в браузере", "HTTPS")
+Rel(adminUi, supabaseCloud, "GET /functions/v1/admin-chats, /admin-messages (с CORS)", "HTTPS JSON")
+Rel(supabaseCloud, adminChatsFn, "Запускает Edge Function", "HTTP")
+Rel(supabaseCloud, adminMessagesFn, "Запускает Edge Function", "HTTP")
 Rel(telegram, supabaseCloud, "POST /functions/v1/telegram-webhook с update", "HTTPS")
 Rel(supabaseCloud, telegramWebhookFn, "Запускает Edge Function с request", "HTTP")
-Rel(supabaseSecrets, edgeFunctions, "Предоставляет Deno.env secrets")
-Rel(telegramWebhookFn, telegram, "sendMessage, sendPhoto и setWebhook", "HTTPS JSON")
+Rel(supabaseSecrets, edgeFunctions, "Предоставляет process.env / Deno.env secrets")
+Rel(telegramWebhookFn, telegram, "sendMessage, sendPhoto", "HTTPS JSON")
 Rel(telegramWebhookFn, frankfurter, "Запрашивает курсы для /convert", "HTTPS JSON")
 Rel(telegramWebhookFn, weatherapi, "Запрашивает погоду для /weather", "HTTPS JSON")
 Rel(telegramWebhookFn, jokeapi, "Запрашивает шутки для /joke", "HTTPS JSON")
 Rel(telegramWebhookFn, dogceo, "Запрашивает фото для /dog", "HTTPS JSON")
-Rel(setWebhookFn, telegram, "Регистрирует webhook URL при развёртывании", "HTTPS JSON")
-Rel(edgeFunctions, supabaseDb, "Запись сообщений в таблицу messages", "TCP")
+Rel(setWebhookFn, telegram, "Регистрирует webhook URL и команды (setWebhook, setMyCommands)", "HTTPS JSON")
+Rel(edgeFunctions, supabaseDb, "Запись сообщений/клиентов и чтение истории (admin_chats_view, messages, clients)", "HTTPS PostgREST (supabase-js)")
 
 @enduml

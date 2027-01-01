@@ -23,7 +23,7 @@ System_Boundary(project, "Telegram Utility Bot") {
   }
 
   Container_Boundary(configBoundary, "Конфигурация") {
-    Component(envConfig, "config.ts", "Deno.env", "TELEGRAM_TOKEN и WEATHER_API_KEY")
+    Component(envConfig, "config.ts", "process.env", "TELEGRAM_TOKEN и WEATHER_API_KEY")
   }
 }
 
