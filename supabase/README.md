@@ -9,13 +9,17 @@ supabase/
 ├── functions/
 │   ├── telegram-webhook/     # Main webhook handler for Telegram updates
 │   ├── set-webhook/          # Initializes bot commands and registers webhook URL
+│   ├── admin-chats/          # Admin API: list of chats
+│   ├── admin-messages/       # Admin API: paginated chat messages
+│   ├── _shared/              # Shared HTTP/CORS helpers for admin functions
 │   └── health/               # Healthcheck endpoint
 ├── src/
 │   ├── adapters/            # External API clients (Telegram, Weather, etc.)
 │   ├── application/         # Use cases for /start, /convert, /weather, /joke, /dog
 │   ├── presentation/        # Request handlers and response formatters
 │   └── config.ts            # Configuration and environment variables
-├── docs/c4/                 # C4 architecture diagrams
+├── migrations/              # SQL migrations
+├── docs/                    # C4 diagrams, specs, API docs, use cases
 └── config.jsonc             # Supabase local configuration
 ```
 
@@ -31,6 +35,11 @@ supabase/
 - **Purpose:** Registers webhook URL and initializes bot commands during deployment
 - **Runs on:** Deployment/startup
 
+### admin-chats / admin-messages
+- **Endpoints:** `GET /functions/v1/admin-chats`, `GET /functions/v1/admin-messages?chatId=&page=`
+- **Purpose:** Read-only admin API for chat history (CORS, `OPTIONS` preflight)
+- **Details:** [docs/api/admin-api.md](./docs/api/admin-api.md)
+
 ### health
 - **Endpoint:** `GET /functions/v1/health`
 - **Purpose:** Healthcheck endpoint for monitoring function status
@@ -44,6 +53,9 @@ Required environment variables (set in `.env.local` or Supabase secrets):
 - `TELEGRAM_WEBHOOK_SECRET` - Secret token for webhook verification
 - `WEATHER_API_KEY` - WeatherAPI.com API key
 - `WEBHOOK_URL` - Base URL for webhook callbacks
+- `SUPABASE_URL` - Supabase project URL
+- `SUPABASE_ANON_KEY` - Supabase anon key
+- `ADMIN_ALLOWED_ORIGIN` - (optional) CORS origin for admin functions, default `*`
 
 ## Bot Commands
 

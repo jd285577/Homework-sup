@@ -8,10 +8,10 @@
 
 | Слой | Папка | Ответственность | Примеры |
 |---|---|---|---|
-| Edge Functions | `supabase/functions/` | HTTP-точки входа Deno/Supabase, проверка метода и `X-Telegram-Bot-Api-Secret-Token`, вызов presentation-handler | `telegram-webhook/index.ts`, `set-webhook/index.ts`, `health/index.ts`, `database.types.ts` |
+| Edge Functions | `supabase/functions/` | HTTP-точки входа Deno/Supabase, проверка метода и `X-Telegram-Bot-Api-Secret-Token`, вызов presentation-handler; admin-функции (GET/OPTIONS, CORS) вызывают admin use cases | `telegram-webhook/index.ts`, `set-webhook/index.ts`, `health/index.ts`, `admin-chats/index.ts`, `admin-messages/index.ts`, `_shared/admin-http.ts`, `database.types.ts` |
 | Presentation | `supabase/src/presentation/` | Фильтровать неактуальные Telegram updates, разбирать текст команды в простые данные, передавать управление в `telegramWebhookUseCase`, формировать текст ответа через presenters | `telegram-webhook-update-handler.ts`, `convert-currency-presenter.ts` |
 | Application | `supabase/src/application/` | Координировать обработку webhook (включая решения о логировании и дублях), выполнять бизнес-сценарии, выбирать presenter-метод, отправлять и логировать ответы | `telegram-webhook-use-case.ts`, `convert-currency-use-case.ts`, `save-incoming-message-use-case.ts`, `save-bot-response-use-case.ts`, `send-and-log-message.ts` |
-| Adapters | `supabase/src/adapters/` | Выполнять I/O с Telegram, внешними API и Supabase PostgreSQL | `telegram-api-bot-clients.ts`, `frankfurter-api-client.ts`, `weather-api-client.ts`, `joke-api-client.ts`, `dog-api-client.ts`, `supabase-db-client.ts`, `clients-db-adapter.ts`, `messages-db-adapter.ts` |
+| Adapters | `supabase/src/adapters/` | Выполнять I/O с Telegram, внешними API и Supabase PostgreSQL | `telegram-api-bot-clients.ts`, `frankfurter-api-client.ts`, `weather-api-client.ts`, `joke-api-client.ts`, `dog-api-client.ts`, `supabase-db-client.ts`, `clients-db-adapter.ts`, `messages-db-adapter.ts`, `admin-chats-db-adapter.ts`, `admin-messages-db-adapter.ts` |
 | Config | `supabase/src/config.ts` | Хранить и валидировать обязательные переменные окружения | `config` |
 
 ## Правило зависимостей
@@ -131,7 +131,14 @@ Adapter:
 - `dog-api-client.ts` (`dogApiClient`) — случайное фото собаки;
 - `supabase-db-client.ts` (`supabaseClient`) — типизированный `createClient<Database>` для PostgreSQL;
 - `clients-db-adapter.ts` (`clientsDbAdapter`) — `ensureClientExists` (`upsert` по `chat_id`), `updateClient`;
-- `messages-db-adapter.ts` (`messagesDbAdapter`) — `saveMessage` (`insert`; код ошибки PostgreSQL `23505` возвращает `{ duplicate: true }`).
+- `messages-db-adapter.ts` (`messagesDbAdapter`) — `saveMessage` (`insert`; код ошибки PostgreSQL `23505` возвращает `{ duplicate: true }`);
+- `admin-chats-db-adapter.ts` (`adminChatsDbAdapter`) — чтение списка чатов (VIEW);
+- `admin-messages-db-adapter.ts` (`adminMessagesDbAdapter`) — постраничное чтение сообщений чата.
+
+### Admin Edge Functions
+
+- `admin-chats` и `admin-messages` принимают только `GET` и `OPTIONS` (иначе `405`), отдают CORS-заголовки (`ADMIN_ALLOWED_ORIGIN`, по умолчанию `*`) через `_shared/admin-http.ts`;
+- вызывают `getAdminChatsUseCase` / `getAdminMessagesUseCase`; сырые `chatId` и `page` валидируются в use case.
 
 ### Правила работы с БД
 
