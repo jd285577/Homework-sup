@@ -79,6 +79,8 @@ The project follows Clean Architecture principles:
 
 See [docs/c4/](./docs/c4/) for detailed C4 architecture diagrams.
 
+Database schema: [docs/er-diagram.puml](./docs/er-diagram.puml) (ER diagram: `clients`, `messages`, `admin_chats_view`).
+
 ## Local Development
 
 ```bash
@@ -96,5 +98,6 @@ deno task reset
 
 - [Supabase Local Development Guide](https://supabase.com/docs/guides/local-development)
 - [C4 Architecture Diagrams](./docs/c4/)
+- [ER Diagram](./docs/er-diagram.puml)
 
 

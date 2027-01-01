@@ -1,0 +1,160 @@
+@startuml ER_Diagram
+title Entity Relationship Diagram — Telegram-бот с журналом переписки и админкой
+
+skinparam linetype ortho
+skinparam classFontSize 12
+
+' === Entities ===
+
+entity "clients" as client #E8F5E9 {
+    * **chat_id** : bigint <<PK>>
+    --
+    first_name : text
+    last_name : text
+    username : text
+    * last_message_at : timestamp
+    last_name_updated_at : timestamp
+    username_updated_at : timestamp
+}
+
+entity "messages" as message #F3E5F5 {
+    * **id** : bigint <<PK, serial>>
+    --
+    * chat_id : bigint <<FK clients>>
+    telegram_message_id : bigint
+    parent_telegram_message_id : bigint <<FK messages>>
+    * text : text
+    * role : message_role
+    * created_at : timestamptz
+    * saved_at : timestamptz
+    --
+    <<unique>> (chat_id, telegram_message_id)
+}
+
+entity "admin_chats_view" as admin_chats #E0F2F1 {
+    chat_id : bigint
+    first_name : text
+    last_name : text
+    username : text
+    last_message_id : bigint
+    last_message_text : text
+    last_message_role : message_role
+    last_message_created_at : timestamptz
+}
+
+enum "message_role" as message_role #ECEFF1 {
+    user
+    assistant
+    system
+}
+
+' === Notes ===
+
+note right of client
+    **Клиент — Telegram-диалог (чат)
+    с ботом.**
+    Строка создаётся (upsert по
+    **chat_id**) при первом входящем
+    текстовом сообщении пользователя.
+
+    **chat_id** — идентификатор чата
+    в Telegram, естественный PK.
+
+    **first_name / last_name /
+    username** — профиль из Telegram.
+    Фамилия и username могут быть
+    пустыми.
+
+    **last_message_at** — время
+    последней активности.
+    **last_name_updated_at /
+    username_updated_at** — время
+    обновления полей профиля.
+
+    Удаление клиента каскадно
+    удаляет все его сообщения.
+end note
+
+note right of message
+    **Сообщение — запись журнала
+    переписки (вход и ответ бота).**
+    Создаётся при каждом входящем
+    тексте (до маршрутизации) и при
+    каждом успешно отправленном
+    ответе бота. Фото /dog хранится
+    как "[фото] <url>".
+
+    **role** — автор: user, assistant
+    или system (как в API LLM).
+
+    **telegram_message_id** — id
+    сообщения в Telegram. Заполнен
+    только у role = user.
+    **parent_telegram_message_id** —
+    на какое сообщение пользователя
+    ответил бот; у user всегда NULL.
+
+    **created_at** — момент отправки
+    в Telegram (для user: message.date).
+    **saved_at** — момент записи в БД.
+
+    Ограничения:
+    - UNIQUE (chat_id,
+      telegram_message_id) — повторная
+      доставка (код 23505) = дубль,
+      не ошибка.
+    - CHECK ck_messages_role_ids:
+      user → telegram_message_id
+      обязателен, parent NULL;
+      не user → telegram_message_id NULL.
+    - Составной FK (chat_id,
+      parent_telegram_message_id) →
+      родитель в том же чате,
+      ON DELETE CASCADE.
+    Индексы: (created_at DESC, id DESC),
+    (chat_id, created_at DESC, id DESC)
+    для постраничной выборки админки.
+end note
+
+note right of admin_chats
+    **VIEW — список диалогов для
+    админки (только чтение).**
+    Не таблица: строк не создаёт.
+    Для каждого чата берётся последнее
+    сообщение любого автора
+    (DISTINCT ON chat_id, сортировка
+    created_at DESC, id DESC) и
+    соединяется с clients.
+
+    Сортировка: свежие диалоги первыми.
+    security_invoker = true.
+    Читает adminChatsDbAdapter
+    (Edge Function admin-chats).
+    Чаты без сообщений не попадают.
+end note
+
+note right of message_role
+    **ENUM авторов сообщений.**
+    **user** — пользователь Telegram.
+    **assistant** — ответ бота.
+    **system** — служебное сообщение
+    (резерв под будущий ИИ).
+end note
+
+' === Relationships ===
+
+client ||--o{ message : "пишет / получает (chat_id, CASCADE)"
+message }o--o| message : "ответ бота → сообщение пользователя"
+client ||..o| admin_chats : "проекция"
+message ||..o| admin_chats : "последнее сообщение чата"
+message_role ||..o{ message : "role"
+
+legend right
+    | Color | Domain |
+    |<#E8F5E9>| Клиенты |
+    |<#F3E5F5>| Журнал переписки |
+    |<#E0F2F1>| Админка (VIEW) |
+    |<#ECEFF1>| Типы / перечисления |
+end legend
+
+@enduml
