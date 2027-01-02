@@ -2,8 +2,11 @@
   "version": "5",
   "specifiers": {
     "jsr:@supabase/functions-js@*": "2.120.0",
+    "jsr:@supabase/server@*": "1.10.0",
     "jsr:@supabase/server@1": "1.10.0",
+    "npm:@supabase/middleware@*": "1.0.0",
     "npm:@supabase/middleware@1": "1.0.0",
+    "npm:@supabase/server@*": "1.10.0_@supabase+supabase-js@2.121.0",
     "npm:@supabase/supabase-js@2": "2.121.0",
     "npm:@supabase/supabase-js@^2.120.0": "2.121.0",
     "npm:jose@^6.2.0": "6.3.1",
@@ -20,7 +23,7 @@
     "@supabase/server@1.10.0": {
       "integrity": "f2d94485188c23efbe5e8a8bd2a38c5d03ede6b4d9dfc26a13629af6214b5fe0",
       "dependencies": [
-        "npm:@supabase/middleware",
+        "npm:@supabase/middleware@1",
         "npm:@supabase/supabase-js@^2.120.0",
         "npm:jose"
       ]
@@ -99,6 +102,14 @@
       "dependencies": [
         "@supabase/phoenix",
         "tslib"
+      ]
+    },
+    "@supabase/server@1.10.0_@supabase+supabase-js@2.121.0": {
+      "integrity": "sha512-d4pYzLg9PQ3ImJzPXXD5dzDla0j0VJVk/xGGNauqo9ZYLyEl4bDcmChZQHvS78MSHxE5Bm2pOQZ/IqtF5C+QFg==",
+      "dependencies": [
+        "@supabase/middleware",
+        "@supabase/supabase-js",
+        "jose"
       ]
     },
     "@supabase/storage-js@2.121.0": {
