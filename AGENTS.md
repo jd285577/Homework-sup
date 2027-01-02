@@ -8,7 +8,7 @@
 
 | Слой | Папка | Ответственность | Примеры |
 |---|---|---|---|
-| Edge Functions | `supabase/functions/` | HTTP-точки входа Deno/Supabase, проверка метода и `X-Telegram-Bot-Api-Secret-Token`, вызов presentation-handler; admin-функции (GET/OPTIONS, CORS) вызывают admin use cases | `telegram-webhook/index.ts`, `set-webhook/index.ts`, `health/index.ts`, `admin-chats/index.ts`, `admin-messages/index.ts`, `_shared/admin-http.ts`, `database.types.ts` |
+| Edge Functions | `supabase/functions/` | HTTP-точки входа Deno/Supabase, проверка метода и `X-Telegram-Bot-Api-Secret-Token`, вызов presentation-handler; admin-функции (`pipeline` из `@supabase/middleware`: `withCors` + `withSupabase({ auth: "none" })`) вызывают admin use cases | `telegram-webhook/index.ts`, `set-webhook/index.ts`, `health/index.ts`, `admin-chats/index.ts`, `admin-messages/index.ts`, `_shared/admin-http.ts`, `database.types.ts` |
 | Presentation | `supabase/src/presentation/` | Фильтровать неактуальные Telegram updates, разбирать текст команды в простые данные, передавать управление в `telegramWebhookUseCase`, формировать текст ответа через presenters | `telegram-webhook-update-handler.ts`, `convert-currency-presenter.ts` |
 | Application | `supabase/src/application/` | Координировать обработку webhook (включая решения о логировании и дублях), выполнять бизнес-сценарии, выбирать presenter-метод, отправлять и логировать ответы | `telegram-webhook-use-case.ts`, `convert-currency-use-case.ts`, `save-incoming-message-use-case.ts`, `save-bot-response-use-case.ts`, `send-and-log-message.ts` |
 | Adapters | `supabase/src/adapters/` | Выполнять I/O с Telegram, внешними API и Supabase PostgreSQL | `telegram-api-bot-clients.ts`, `frankfurter-api-client.ts`, `weather-api-client.ts`, `joke-api-client.ts`, `dog-api-client.ts`, `supabase-db-client.ts`, `clients-db-adapter.ts`, `messages-db-adapter.ts`, `admin-chats-db-adapter.ts`, `admin-messages-db-adapter.ts` |
@@ -137,7 +137,8 @@ Adapter:
 
 ### Admin Edge Functions
 
-- `admin-chats` и `admin-messages` принимают только `GET` и `OPTIONS` (иначе `405`), отдают CORS-заголовки (`ADMIN_ALLOWED_ORIGIN`, по умолчанию `*`) через `_shared/admin-http.ts`;
+- `admin-chats` и `admin-messages` собираются через `pipeline([withCors(getWithCorsHeaders()), withSupabase({ auth: "none", cors: "disabled" })], handler)`; CORS и preflight `OPTIONS` обрабатывает middleware, ручных проверок метода нет;
+- `_shared/admin-http.ts` содержит `getAllowedOrigin` (`ADMIN_ALLOWED_ORIGIN`, по умолчанию `*`), `getWithCorsHeaders` (конфигурация CORS), `jsonResponse` и `errorResponse`;
 - вызывают `getAdminChatsUseCase` / `getAdminMessagesUseCase`; сырые `chatId` и `page` валидируются в use case.
 
 ### Правила работы с БД

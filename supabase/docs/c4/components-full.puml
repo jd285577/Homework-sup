@@ -15,9 +15,9 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(telegramWebhookFn, "telegram-webhook/index.ts", "Edge Function (Deno)", "Точка входа, проверка secret-token")
     Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрирует webhook URL и команды при развёртывании")
     Component(healthFn, "health/index.ts", "Edge Function (Deno)", "Healthcheck endpoint")
-    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "GET/OPTIONS, CORS, auth: none")
-    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS, query chatId/page, CORS, auth: none")
-    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "handleCorsPreflight, getCorsHeaders, jsonResponse, errorResponse, methodNotAllowedResponse")
+    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "pipeline: withCors + withSupabase, auth: none")
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "pipeline: withCors + withSupabase, query chatId/page, auth: none")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "getAllowedOrigin, getWithCorsHeaders, jsonResponse, errorResponse")
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {
@@ -113,8 +113,8 @@ Rel(clientsAdapter, dbClient, "from('clients').upsert")
 
 Rel(adminUi, adminChatsFn, "GET /functions/v1/admin-chats", "HTTPS JSON")
 Rel(adminUi, adminMessagesFn, "GET /functions/v1/admin-messages?chatId&page", "HTTPS JSON")
-Rel(adminChatsFn, adminHttp, "CORS preflight и JSON-ответы")
-Rel(adminMessagesFn, adminHttp, "CORS preflight и JSON-ответы")
+Rel(adminChatsFn, adminHttp, "Конфигурация CORS и JSON-ответы")
+Rel(adminMessagesFn, adminHttp, "Конфигурация CORS и JSON-ответы")
 Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
 Rel(adminChatsFn, getAdminChatsUseCase, "execute()")
 Rel(adminMessagesFn, getAdminMessagesUseCase, "execute({ rawChatId, rawPage })")

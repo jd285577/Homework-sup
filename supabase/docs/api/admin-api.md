@@ -27,17 +27,13 @@
 ### 1.3. CORS (обязательно для отдельного фронтенда)
 
 Админка работает из браузера на другом домене (Render Static Site, **NFR-1**, **AC-6**).  
-Каждая admin Edge-функция обязана:
-
-1. Обрабатывать preflight-запрос `OPTIONS` и возвращать `204 No Content`.
-2. Добавлять CORS-заголовки во **все** ответы, включая ошибки `4xx` и `5xx`:
+CORS и preflight-запросы `OPTIONS` обрабатывает middleware `withCors` (`@supabase/middleware`) внутри `pipeline`; код функций это не реализует вручную. CORS-заголовки добавляются ко всем ответам, включая ошибки `4xx` и `5xx`:
 
 | Заголовок | Значение |
 |---|---|
 | `Access-Control-Allow-Origin` | Значение переменной окружения `ADMIN_ALLOWED_ORIGIN` (например, URL сайта на Render; для локальной разработки допускается `http://localhost:<port>` или `*`) |
 | `Access-Control-Allow-Methods` | `GET, OPTIONS` |
 | `Access-Control-Allow-Headers` | `Content-Type, Authorization, apikey, x-client-info` |
-| `Access-Control-Max-Age` | `86400` |
 
 ### 1.4. Форматы данных
 
@@ -129,7 +125,6 @@ Accept: application/json
 
 | Статус | `error.code` | Причина |
 |---|---|---|
-| `405` | `METHOD_NOT_ALLOWED` | Метод отличен от `GET` и `OPTIONS` |
 | `500` | `INTERNAL_ERROR` | Ошибка БД или непредвиденный сбой |
 
 ---
@@ -263,7 +258,6 @@ GET /functions/v1/admin-messages?chatId=123456789&page=1 HTTP/1.1
 | `400` | `INVALID_CHAT_ID` | `chatId` пустой, не целое число или вне диапазона safe integer |
 | `400` | `INVALID_PAGE` | `page` пустой, не целое число или `< 1` |
 | `404` | `CHAT_NOT_FOUND` | Передан валидный `chatId`, но диалог с таким ID не найден в `clients` |
-| `405` | `METHOD_NOT_ALLOWED` | Метод отличен от `GET` и `OPTIONS` |
 | `500` | `INTERNAL_ERROR` | Ошибка БД или непредвиденный сбой |
 
 ---
@@ -288,7 +282,6 @@ GET /functions/v1/admin-messages?chatId=123456789&page=1 HTTP/1.1
 | `400 Bad Request` | `INVALID_CHAT_ID` | Некорректное значение `chatId` | CORS |
 | `400 Bad Request` | `INVALID_PAGE` | Некорректное значение `page` | CORS |
 | `404 Not Found` | `CHAT_NOT_FOUND` | Диалог с указанным `chatId` не найден | CORS |
-| `405 Method Not Allowed` | `METHOD_NOT_ALLOWED` | HTTP-метод отличен от `GET` и `OPTIONS` | `Allow: GET, OPTIONS`, CORS |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | Ошибка БД или непредвиденная внутренняя ошибка | CORS |
 | *(запланировано)* `401 Unauthorized` | `UNAUTHORIZED` | При добавлении авторизации: отсутствует или неверен токен | CORS |
 

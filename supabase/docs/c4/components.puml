@@ -12,9 +12,9 @@ System_Boundary(project, "Telegram Utility Bot") {
     Component(telegramWebhookFn, "telegram-webhook/index.ts", "Edge Function (Deno)", "Точка входа, проверка secret-token")
     Component(setWebhookFn, "set-webhook/index.ts", "Edge Function (Deno)", "Регистрация webhook URL и команд")
     Component(healthFn, "health/index.ts", "Edge Function (Deno)", "Healthcheck")
-    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "GET/OPTIONS с CORS (auth: none)")
-    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS с CORS, chatId/page (auth: none)")
-    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "CORS preflight (204), заголовки, JSON-ответы и ошибки")
+    Component(adminChatsFn, "admin-chats/index.ts", "Edge Function (Deno)", "pipeline: withCors + withSupabase (auth: none)")
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "pipeline: withCors + withSupabase, chatId/page (auth: none)")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "Конфигурация CORS (origin, methods, headers), JSON-ответы и ошибки")
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {

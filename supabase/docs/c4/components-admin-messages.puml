@@ -7,8 +7,8 @@ System_Ext(supabaseDb, "Supabase PostgreSQL", "Таблицы messages и client
 
 System_Boundary(project, "Telegram Utility Bot") {
   Container_Boundary(functionsBoundary, "Supabase Edge Functions") {
-    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "GET/OPTIONS, читает query chatId/page, CORS, auth: none")
-    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "handleCorsPreflight (204), jsonResponse, errorResponse, methodNotAllowedResponse (405)")
+    Component(adminMessagesFn, "admin-messages/index.ts", "Edge Function (Deno)", "pipeline: withCors + withSupabase, читает query chatId/page, auth: none")
+    Component(adminHttp, "_shared/admin-http.ts", "Shared Module", "getAllowedOrigin, getWithCorsHeaders, jsonResponse, errorResponse")
   }
 
   Container_Boundary(presentationBoundary, "Presentation") {
@@ -32,7 +32,7 @@ System_Boundary(project, "Telegram Utility Bot") {
 }
 
 Rel(adminUi, adminMessagesFn, "GET /functions/v1/admin-messages?chatId=...&page=... (или OPTIONS)", "HTTPS JSON")
-Rel(adminMessagesFn, adminHttp, "OPTIONS -> 204, 405 или JSON-ответ/ошибка с CORS")
+Rel(adminMessagesFn, adminHttp, "getWithCorsHeaders для withCors; jsonResponse / errorResponse")
 Rel(adminHttp, denoEnv, "Читает ADMIN_ALLOWED_ORIGIN")
 Rel(adminMessagesFn, getAdminMessagesUseCase, "execute({ rawChatId, rawPage })")
 Rel(getAdminMessagesUseCase, adminMessagesAdapter, "countMessages, chatExists (если 0), getMessagesRange")

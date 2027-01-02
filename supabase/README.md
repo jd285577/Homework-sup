@@ -11,7 +11,7 @@ supabase/
 │   ├── set-webhook/          # Initializes bot commands and registers webhook URL
 │   ├── admin-chats/          # Admin API: list of chats
 │   ├── admin-messages/       # Admin API: paginated chat messages
-│   ├── _shared/              # Shared HTTP/CORS helpers for admin functions
+│   ├── _shared/              # Shared CORS config and JSON helpers for admin functions
 │   └── health/               # Healthcheck endpoint
 ├── src/
 │   ├── adapters/            # External API clients (Telegram, Weather, etc.)
@@ -37,7 +37,7 @@ supabase/
 
 ### admin-chats / admin-messages
 - **Endpoints:** `GET /functions/v1/admin-chats`, `GET /functions/v1/admin-messages?chatId=&page=`
-- **Purpose:** Read-only admin API for chat history (CORS, `OPTIONS` preflight)
+- **Purpose:** Read-only admin API for chat history (CORS and `OPTIONS` preflight handled by `withCors` middleware)
 - **Details:** [docs/api/admin-api.md](./docs/api/admin-api.md)
 
 ### health

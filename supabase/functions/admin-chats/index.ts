@@ -5,26 +5,18 @@ import { withCors } from "npm:@supabase/middleware/cors";
 import { getAdminChatsUseCase } from "../../src/application/get-admin-chats-use-case.ts";
 import {
   errorResponse,
-  getAllowedOrigin,
   getWithCorsHeaders,
   jsonResponse,
 } from "../_shared/admin-http.ts";
 
 console.log("++admin-chats function started");
-const configuredOrigin = Deno.env.get("ADMIN_ALLOWED_ORIGIN");
-
-console.log("CORS CONFIG:", {
-  isSet: configuredOrigin !== undefined,
-  value: configuredOrigin,
-  resolved: getAllowedOrigin(),
-});
 
 export default {
   fetch:pipeline([
     withCors(getWithCorsHeaders()),
     withSupabase({ auth: "none", cors: "disabled"})
   ],   
-   async (req: Request) => {
+   async (_) => {
 
     const result = await getAdminChatsUseCase.execute();
 
